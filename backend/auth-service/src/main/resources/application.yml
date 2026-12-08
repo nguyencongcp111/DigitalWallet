@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:auth_user}
+    password: ${DB_PASSWORD:auth_dev_pw}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 0
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+
+app:
+  internal-token: ${INTERNAL_TOKEN:change-me-dev-internal-token}
+  jwt:
+    secret: ${JWT_SECRET:change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+    ttl-minutes: ${JWT_TTL_MINUTES:60}
+    issuer: digital-wallet-auth
+  otp-pepper: ${OTP_PEPPER:change-me-dev-otp-pepper}
+  mail-from: ${MAIL_FROM:no-reply@digital-wallet.local}
+  wallet-service-url: ${WALLET_SERVICE_URL:http://localhost:8083}
+  login:
+    max-failures: 5
+    lock-minutes: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    mail:
+      enabled: false

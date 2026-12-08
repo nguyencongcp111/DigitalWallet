@@ -1,0 +1,23 @@
+name: fds-ci
+on:
+  push:
+    paths: ["fraud-detection-service/**", "bank-payment-simulator/**", ".github/workflows/fds-ci.yml"]
+  pull_request:
+    paths: ["fraud-detection-service/**", "bank-payment-simulator/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [fraud-detection-service, bank-payment-simulator]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: docker build -t ${{ matrix.project }}:ci .

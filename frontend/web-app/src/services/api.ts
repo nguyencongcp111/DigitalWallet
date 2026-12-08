@@ -1,0 +1,91 @@
+import type {
+  Account, Bank, LinkedBankAccount, Page, Recipient, TokenResponse, Transaction, Wallet,
+} from '../types';
+
+const TOKEN_KEY = 'dw.token';
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const token = tokenStore.get();
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Không kết nối được tới máy chủ');
+  }
+  const text = await res.text();
+  const data = text ? safeJson(text) : null;
+  if (!res.ok) {
+    if (res.status === 401 && token) onUnauthorized();
+    throw new ApiError(res.status, data?.code ?? 'ERROR', data?.message ?? `Lỗi ${res.status}`);
+  }
+  return data as T;
+}
+
+function safeJson(text: string) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export const api = {
+  register: (b: { fullName: string; dob?: string; email: string; phoneNumber?: string; password: string }) =>
+    request<TokenResponse>('POST', '/auth/register', b),
+  login: (email: string, password: string) => request<TokenResponse>('POST', '/auth/login', { email, password }),
+  me: () => request<Account>('GET', '/auth/me'),
+  updateMe: (b: { fullName: string; dob?: string; phoneNumber?: string }) => request<Account>('PUT', '/auth/me', b),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ message: string }>('POST', '/auth/me/password', { currentPassword, newPassword }),
+  verifyEmail: (code: string) => request<Account>('POST', '/auth/verify-email', { code }),
+  resendVerification: () => request<{ message: string }>('POST', '/auth/verify-email/resend'),
+
+  wallet: () => request<Wallet>('GET', '/wallets/me'),
+
+  lookupRecipient: (walletNumber: string) =>
+    request<Recipient>('GET', `/transfers/recipient?walletNumber=${encodeURIComponent(walletNumber)}`),
+  createTransfer: (key: string, b: { receiverWalletNumber: string; amount: number; description?: string }) =>
+    request<Transaction>('POST', '/transfers', b, { 'Idempotency-Key': key }),
+  createDeposit: (key: string, b: { linkedBankAccountId: string; amount: number; description?: string }) =>
+    request<Transaction>('POST', '/deposits', b, { 'Idempotency-Key': key }),
+  verifyOtp: (id: string, otp: string) => request<Transaction>('POST', `/transactions/${id}/otp/verify`, { otp }),
+  resendOtp: (id: string) => request<Transaction>('POST', `/transactions/${id}/otp/resend`),
+  stepUp: (id: string, confirmed: boolean) =>
+    request<Transaction>('POST', `/transactions/${id}/step-up`, { method: 'SIMULATED_FACE', confirmed }),
+  cancel: (id: string) => request<Transaction>('POST', `/transactions/${id}/cancel`),
+  transactions: (page = 0, size = 20, type?: string) =>
+    request<Page<Transaction>>('GET', `/transactions?page=${page}&size=${size}${type ? `&type=${type}` : ''}`),
+  transaction: (id: string) => request<Transaction>('GET', `/transactions/${id}`),
+
+  banks: () => request<Bank[]>('GET', '/banks'),
+  bankAccounts: () => request<LinkedBankAccount[]>('GET', '/bank-accounts'),
+  linkBankAccount: (bankCode: string, accountNumber: string) =>
+    request<LinkedBankAccount>('POST', '/bank-accounts', { bankCode, accountNumber }),
+  unlinkBankAccount: (id: string) => request<{ message: string }>('DELETE', `/bank-accounts/${id}`),
+  makeDefault: (id: string) => request<LinkedBankAccount>('POST', `/bank-accounts/${id}/default`),
+};

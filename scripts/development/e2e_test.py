@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""End-to-end test of the running stack (docker compose up) through the API Gateway.
+
+Reads OTP / verification codes from Mailpit. Standard library only.
+
+    python scripts/development/e2e_test.py                 # main scenarios
+    python scripts/development/e2e_test.py --fds-outage    # + Conditional Fail-open (stops/starts FDS)
+"""
+import argparse
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8080")
+MAILPIT = os.getenv("MAILPIT_URL", "http://localhost:8025")
+COMPOSE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "infrastructure")
+INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "change-me-dev-internal-token")
+
+passed = 0
+
+
+def check(cond, msg):
+    global passed
+    if not cond:
+        print(f"  FAIL  {msg}")
+        sys.exit(1)
+    passed += 1
+    print(f"  ok    {msg}")
+
+
+def call(method, path, body=None, token=None, headers=None, base=GATEWAY):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + path, data=data, method=method)
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"raw": raw.decode(errors="replace")}
+
+
+def mail_code(query, pattern=r"\b(\d{6})\b", timeout=20):
+    """Newest 6-digit code from the newest email matching `query`."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        _, res = call("GET", "/api/v1/search?query=" + urllib.request.quote(query), base=MAILPIT)
+        msgs = (res or {}).get("messages") or []
+        if msgs:
+            _, msg = call("GET", "/api/v1/message/" + msgs[0]["ID"], base=MAILPIT)
+            m = re.search(pattern, msg.get("Text", ""))
+            if m:
+                return m.group(1)
+        time.sleep(0.5)
+    raise RuntimeError("no email for " + query)
+
+
+def register(name):
+    email = f"e2e.{uuid.uuid4().hex[:10]}@example.test"
+    s, r = call("POST", "/api/auth/register", {
+        "fullName": name, "dob": "1999-05-20", "email": email, "phoneNumber": "0901234567", "password": "Passw0rd!"})
+    check(s == 201, f"register {name} ({email})")
+    return {"email": email, "token": r["accessToken"], "name": name}
+
+
+def balance(user):
+    return float(call("GET", "/api/wallets/me", token=user["token"])[1]["balance"])
+
+
+def create_and_confirm(user, path, body, otp=True, wrong_first=False):
+    key = str(uuid.uuid4())
+    s, tx = call("POST", path, body, token=user["token"], headers={"Idempotency-Key": key})
+    if s != 201:
+        return s, tx, key
+    if not otp:
+        return s, tx, key
+    code = mail_code(tx["transactionId"])
+    if wrong_first:
+        bad = f"{(int(code) + 1) % 1000000:06d}"
+        s2, r2 = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": bad}, token=user["token"])
+        check(s2 == 422 and r2["code"] == "OTP_INVALID", "wrong OTP rejected with remaining attempts")
+    s, tx = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": code}, token=user["token"])
+    return s, tx, key
+
+
+def wait_final(user, tx_id, timeout=30):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        _, tx = call("GET", f"/api/transactions/{tx_id}", token=user["token"])
+        if tx["status"] in ("COMPLETED", "FAILED", "CANCELLED", "EXPIRED", "PENDING_STEP_UP"):
+            return tx
+        time.sleep(1)
+    return tx
+
+
+def ledger_integrity():
+    out = subprocess.run(
+        ["docker", "compose", "exec", "-T", "wallet-ledger-service", "wget", "-qO-",
+         "--header", f"X-Internal-Token: {INTERNAL_TOKEN}", "http://localhost:8080/internal/ledger/integrity"],
+        cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60)
+    return json.loads(out.stdout)
+
+
+def compose(*args):
+    subprocess.run(["docker", "compose", *args], cwd=COMPOSE_DIR, check=True, capture_output=True, timeout=180)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fds-outage", action="store_true")
+    args = ap.parse_args()
+
+    print("== Gateway security")
+    s, _ = call("GET", "/api/wallets/me")
+    check(s == 401, "no token -> 401")
+    s, _ = call("GET", "/api/wallets/me", headers={"X-Account-Id": str(uuid.uuid4())})
+    check(s == 401, "spoofed X-Account-Id without token -> 401")
+    s, _ = call("GET", "/api/wallets/me", token="not.a.jwt")
+    check(s == 401, "invalid token -> 401")
+
+    print("== UC06/UC03 Register, profile, wallet")
+    a = register("Nguyễn Văn An")
+    b = register("Trần Thị Bình")
+    c = register("Lê Văn Cường")
+    s, me = call("GET", "/api/auth/me", token=a["token"])
+    check(s == 200 and me["emailVerified"] is False and "passwordHash" not in me, "profile without password hash")
+    code = mail_code(a["email"])
+    s, me = call("POST", "/api/auth/verify-email", {"code": code}, token=a["token"])
+    check(s == 200 and me["emailVerified"] is True, "email verified with code from Mailpit")
+    s, w = call("GET", "/api/wallets/me", token=a["token"])
+    check(s == 200 and len(w["walletNumber"]) == 10 and float(w["balance"]) == 0, "wallet created with 0 balance")
+    wallet_a = w["walletNumber"]
+    wallet_b = call("GET", "/api/wallets/me", token=b["token"])[1]["walletNumber"]
+    wallet_c = call("GET", "/api/wallets/me", token=c["token"])[1]["walletNumber"]
+    s, _ = call("POST", "/api/auth/login", {"email": a["email"], "password": "wrong-password"})
+    check(s == 401, "wrong password -> 401")
+
+    print("== UC08/UC09 Linked bank accounts (BPS)")
+    acct_no = f"{random.randint(10**8, 10**9 - 1)}001"
+    s, lba = call("POST", "/api/bank-accounts", {"bankCode": "VCB", "accountNumber": acct_no}, token=a["token"])
+    check(s == 201 and lba["accountHolderName"] == "NGUYEN VAN AN" and lba["isDefault"], "link approved by BPS, default")
+    s, r = call("POST", "/api/bank-accounts", {"bankCode": "VCB", "accountNumber": acct_no}, token=b["token"])
+    check(s == 409 and r["code"] == "ACCOUNT_ALREADY_LINKED", "same bank account cannot be linked to another wallet")
+    s, r = call("POST", "/api/bank-accounts", {"bankCode": "VCB", "accountNumber": "123456404"}, token=a["token"])
+    check(s == 422 and r["code"] == "BANK_ACCOUNT_NOT_FOUND", "BPS: unknown account rejected")
+    s, r = call("POST", "/api/bank-accounts", {"bankCode": "TCB", "accountNumber": "123456999"}, token=a["token"])
+    check(s == 422 and r["code"] == "BANK_LINK_REJECTED", "BPS: link rejected")
+    s, lst = call("GET", "/api/bank-accounts", token=a["token"])
+    check(s == 200 and len(lst) == 1, "list linked accounts")
+
+    print("== UC07 Deposit")
+    s, tx, key = create_and_confirm(a, "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 2000000})
+    check(s == 200 and tx["status"] == "COMPLETED" and tx["bankReference"], "deposit 2,000,000 completed with bank reference")
+    check(tx["risk"]["evaluationStatus"] == "EVALUATED", f"deposit evaluated by FDS ({tx['risk']['riskLevel']})")
+    s, again = call("POST", "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 2000000},
+                    token=a["token"], headers={"Idempotency-Key": key})
+    check(again["transactionId"] == tx["transactionId"], "same Idempotency-Key returns the same transaction")
+    s, r = call("POST", "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 3000000},
+                token=a["token"], headers={"Idempotency-Key": key})
+    check(s == 409, "Idempotency-Key reused with different data -> 409")
+    check(balance(a) == 2000000, "balance A = 2,000,000 (no duplicate credit)")
+
+    print("== UC01/UC02 Transfer with OTP")
+    s, rec = call("GET", f"/api/transfers/recipient?walletNumber={wallet_b}", token=a["token"])
+    check(s == 200 and rec["fullName"] == "TRẦN THỊ BÌNH", "recipient lookup shows name")
+    s, r = call("GET", "/api/transfers/recipient?walletNumber=0000000000", token=a["token"])
+    check(s == 422 and r["code"] == "RECIPIENT_NOT_FOUND", "unknown wallet number rejected")
+    s, r, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_a, "amount": 1000}, otp=False)
+    check(s == 422 and r["code"] == "SAME_WALLET", "transfer to self rejected")
+    s, r, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 5000000}, otp=False)
+    check(s == 422 and r["code"] == "INSUFFICIENT_BALANCE", "preliminary balance check")
+    s, tx, _ = create_and_confirm(a, "/api/transfers",
+                                  {"receiverWalletNumber": wallet_b, "amount": 150000, "description": "Tra tien an trua"},
+                                  wrong_first=True)
+    check(s == 200 and tx["status"] == "COMPLETED", f"transfer 150,000 completed (risk {tx['risk']['riskLevel']})")
+    check(balance(a) == 1850000 and balance(b) == 150000, "balances A=1,850,000 B=150,000")
+    t_ab = tx["transactionId"]
+
+    print("== OTP attempts limit")
+    key = str(uuid.uuid4())
+    s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 1000}, token=a["token"],
+                 headers={"Idempotency-Key": key})
+    for _ in range(5):
+        s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": "000000"}, token=a["token"])
+    check(r["code"] in ("OTP_ATTEMPTS_EXCEEDED",), "5 wrong OTPs -> transaction failed")
+    _, tx = call("GET", f"/api/transactions/{tx['transactionId']}", token=a["token"])
+    check(tx["status"] == "FAILED", "status FAILED after OTP lockout")
+
+    print("== UC04/UC05 History & detail")
+    s, page = call("GET", "/api/transactions?page=0&size=50", token=b["token"])
+    check(s == 200 and any(t["transactionId"] == t_ab and t["direction"] == "IN" for t in page["items"]),
+          "receiver sees incoming transfer in history")
+    s, d = call("GET", f"/api/transactions/{t_ab}", token=b["token"])
+    check(s == 200 and d["sender"]["name"] == "NGUYỄN VĂN AN" and "risk" not in d, "receiver detail (no risk info)")
+    s, _ = call("GET", f"/api/transactions/{t_ab}", token=c["token"])
+    check(s == 404, "third party cannot see the transaction")
+
+    print("== Concurrency: two transfers racing for the same balance")
+    bal = balance(a)
+    amt = int(bal * 0.6)
+    txs = []
+    for _ in range(2):
+        s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_c, "amount": amt}, token=a["token"],
+                     headers={"Idempotency-Key": str(uuid.uuid4())})
+        txs.append((tx["transactionId"], mail_code(tx["transactionId"])))
+    results = {}
+
+    def verify(tid, code):
+        results[tid] = call("POST", f"/api/transactions/{tid}/otp/verify", {"otp": code}, token=a["token"])[1]
+
+    threads = [threading.Thread(target=verify, args=t) for t in txs]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    statuses = sorted(wait_final(a, tid)["status"] for tid, _ in txs)
+    final = [wait_final(a, tid) for tid, _ in txs]
+    stepped = [t for t in final if t["status"] == "PENDING_STEP_UP"]
+    for t in stepped:  # MEDIUM/HIGH paths may need step-up; confirm them to race at execution
+        call("POST", f"/api/transactions/{t['transactionId']}/step-up", {"method": "SIMULATED_FACE", "confirmed": True},
+             token=a["token"])
+    statuses = sorted(wait_final(a, tid)["status"] for tid, _ in txs)
+    check(statuses == ["COMPLETED", "FAILED"], f"exactly one succeeds, the other fails at execution ({statuses})")
+    check(balance(a) == bal - amt, "no overdraft: balance re-checked atomically")
+
+    print("== HIGH risk -> step-up (simulated face)")
+    s, tx, _ = create_and_confirm(a, "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 30000000})
+    check(tx["status"] == "COMPLETED", "deposit 30,000,000")
+    d = register("Phạm Thị Dung")
+    wallet_d = call("GET", "/api/wallets/me", token=d["token"])[1]["walletNumber"]
+    s, tx, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_d, "amount": 20000000})
+    check(tx["status"] == "PENDING_STEP_UP" and tx["risk"]["riskLevel"] == "HIGH",
+          f"20,000,000 to new recipient from new account -> HIGH ({tx['risk']['reasons']})")
+    before = balance(a)
+    s, tx = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
+                 {"method": "SIMULATED_FACE", "confirmed": True}, token=a["token"])
+    check(s == 200 and tx["status"] == "COMPLETED" and tx["stepUpMethod"] == "SIMULATED_FACE", "step-up -> completed")
+    check(balance(a) == before - 20000000, "balance debited after step-up")
+
+    if args.fds_outage:
+        print("== FDS outage: Conditional Fail-open")
+        compose("stop", "fraud-detection-service")
+        try:
+            # B has little history, so no fallback rule fires for a small amount.
+            s, tx, _ = create_and_confirm(b, "/api/transfers", {"receiverWalletNumber": wallet_a, "amount": 10000})
+            check(tx["status"] == "COMPLETED" and tx["risk"]["evaluationStatus"] == "NOT_EVALUATED",
+                  "small transfer proceeds as NOT_EVALUATED")
+            s, tx, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 10000000})
+            check(tx["status"] == "PENDING_STEP_UP" and "FALLBACK_LARGE_AMOUNT" in tx["risk"]["reasons"],
+                  "large transfer requires step-up by fallback rule")
+            call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
+        finally:
+            compose("start", "fraud-detection-service")
+
+    print("== Ledger reconciliation")
+    for u in (a, b, c, d):
+        s, r = call("GET", "/api/wallets/me/reconciliation", token=u["token"])
+        check(r["matched"], f"wallet {r['walletNumber']} balance == ledger ({r['balance']})")
+    integ = ledger_integrity()
+    check(integ["ok"], f"global ledger balanced (debit={integ['totalDebit']} credit={integ['totalCredit']})")
+
+    print(f"\nALL {passed} CHECKS PASSED")
+
+
+if __name__ == "__main__":
+    main()

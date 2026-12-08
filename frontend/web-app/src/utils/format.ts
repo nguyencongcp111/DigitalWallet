@@ -1,0 +1,56 @@
+import type { TxStatus } from '../types';
+
+const vnd = new Intl.NumberFormat('vi-VN');
+
+export const money = (v: number | undefined | null) => `${vnd.format(Number(v ?? 0))} ₫`;
+
+export const dateTime = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString('vi-VN', { hour12: false }) : '—';
+
+export const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+
+export const STATUS_LABEL: Record<TxStatus, string> = {
+  PENDING_OTP: 'Chờ OTP',
+  OTP_VERIFIED: 'Đang đánh giá rủi ro',
+  PENDING_STEP_UP: 'Chờ xác thực bổ sung',
+  PROCESSING: 'Đang xử lý',
+  COMPLETED: 'Thành công',
+  FAILED: 'Thất bại',
+  CANCELLED: 'Đã hủy',
+  EXPIRED: 'Hết hạn',
+};
+
+export const statusTone = (s: TxStatus) =>
+  s === 'COMPLETED' ? 'ok' : s === 'FAILED' || s === 'EXPIRED' || s === 'CANCELLED' ? 'bad' : 'wait';
+
+export const RISK_REASON_LABEL: Record<string, string> = {
+  LARGE_AMOUNT: 'Số tiền lớn',
+  ELEVATED_AMOUNT: 'Số tiền cao hơn thường lệ',
+  BALANCE_DRAIN: 'Chuyển gần hết số dư',
+  NEW_RECIPIENT: 'Người nhận mới',
+  NEW_RECIPIENT_LARGE_AMOUNT: 'Số tiền lớn tới người nhận mới',
+  HIGH_DAILY_VOLUME: 'Tổng giao dịch trong ngày cao',
+  NEW_ACCOUNT: 'Tài khoản mới tạo',
+  UNUSUAL_HOUR: 'Giờ giao dịch bất thường',
+  HIGH_VELOCITY: 'Tần suất giao dịch rất cao',
+  ELEVATED_VELOCITY: 'Tần suất giao dịch cao',
+  LARGE_DEPOSIT: 'Nạp số tiền lớn',
+  ELEVATED_DEPOSIT: 'Nạp số tiền cao',
+  FDS_UNAVAILABLE: 'Hệ thống đánh giá rủi ro không phản hồi',
+  FALLBACK_LARGE_AMOUNT: 'Quy tắc dự phòng: số tiền lớn',
+  FALLBACK_NEW_RECIPIENT_AMOUNT: 'Quy tắc dự phòng: người nhận mới',
+  FALLBACK_HIGH_VELOCITY: 'Quy tắc dự phòng: tần suất cao',
+  FALLBACK_BALANCE_DRAIN: 'Quy tắc dự phòng: chuyển gần hết số dư',
+};
+
+export const newIdempotencyKey = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+
+/** Accepts "1.500.000", "1500000", "1 500 000". */
+export const parseAmount = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0;
+export const formatAmountInput = (s: string) => {
+  const n = parseAmount(s);
+  return n ? vnd.format(n) : '';
+};

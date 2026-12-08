@@ -1,0 +1,27 @@
+from fastapi import APIRouter
+
+from app.core.config import settings
+from app.schemas.evaluation import EvaluationRequest, EvaluationResponse
+from app.services import evaluator
+
+router = APIRouter()
+
+
+@router.get("/health")
+def health() -> dict:
+    return {"status": "UP"}
+
+
+@router.get("/api/v1/model")
+def model_info() -> dict:
+    return {
+        "modelName": settings.model_name,
+        "modelVersion": settings.model_version,
+        "thresholds": {"MEDIUM": settings.threshold_medium, "HIGH": settings.threshold_high},
+    }
+
+
+@router.post("/api/v1/evaluate", response_model=EvaluationResponse)
+def evaluate(req: EvaluationRequest) -> EvaluationResponse:
+    """Advisory only: FDS never changes balances or transaction status."""
+    return evaluator.evaluate(req)

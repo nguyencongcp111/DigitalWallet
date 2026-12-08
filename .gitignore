@@ -1,0 +1,35 @@
+# Secrets
+.env
+*.local
+
+# Java / Maven
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.idea/
+*.iml
+.vscode/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite
+
+# FDS datasets / large artifacts
+fraud-detection-service/datasets/*
+!fraud-detection-service/datasets/README.md
+fraud-detection-service/artifacts/*.joblib
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,166 @@
+name: digital-wallet-v1
+
+# Development defaults are inlined (${VAR:-default}) so `docker compose up` works without a .env file.
+# For anything beyond local development, copy ../.env.example to ./.env and change every secret.
+
+x-java-common: &java-common
+  restart: unless-stopped
+  environment: &java-env
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-dev-internal-token}
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -Duser.timezone=UTC"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_dev_pw}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_dev_pw}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pw}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD:-wallet_dev_pw}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    ports:
+      - "127.0.0.1:15432:5432"  # dev only (host port 15432): inspect data with a local client
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"   # web UI to read OTP emails
+
+  fraud-detection-service:
+    build: ../fraud-detection-service
+    restart: unless-stopped
+    environment:
+      FDS_THRESHOLD_MEDIUM: "0.40"
+      FDS_THRESHOLD_HIGH: "0.70"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  bank-payment-simulator:
+    build: ../bank-payment-simulator
+    restart: unless-stopped
+    environment:
+      BPS_DB_PATH: /data/bps.sqlite3
+    volumes:
+      - bpsdata:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  wallet-ledger-service:
+    <<: *java-common
+    build: ../backend/wallet-ledger-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/wallet_db
+      DB_USER: wallet_user
+      DB_PASSWORD: ${WALLET_DB_PASSWORD:-wallet_dev_pw}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: &java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  auth-service:
+    <<: *java-common
+    build: ../backend/auth-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USER: auth_user
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_dev_pw}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      OTP_PEPPER: ${OTP_PEPPER:-change-me-dev-otp-pepper}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@digital-wallet.local}
+      WALLET_SERVICE_URL: http://wallet-ledger-service:8080
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      wallet-ledger-service: { condition: service_healthy }
+    healthcheck: *java-health
+
+  payment-service:
+    <<: *java-common
+    build: ../backend/payment-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      DB_USER: payment_user
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pw}
+      REDIS_HOST: redis
+      OTP_PEPPER: ${OTP_PEPPER:-change-me-dev-otp-pepper}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@digital-wallet.local}
+      AUTH_SERVICE_URL: http://auth-service:8080
+      WALLET_SERVICE_URL: http://wallet-ledger-service:8080
+      FDS_URL: http://fraud-detection-service:8000
+      BPS_URL: http://bank-payment-simulator:8090
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      wallet-ledger-service: { condition: service_healthy }
+      auth-service: { condition: service_healthy }
+      bank-payment-simulator: { condition: service_healthy }
+      # FDS is deliberately NOT a hard dependency: Payment applies Conditional Fail-open when it is down.
+    healthcheck: *java-health
+
+  api-gateway:
+    <<: *java-common
+    build: ../backend/api-gateway
+    environment:
+      <<: *java-env
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+      AUTH_SERVICE_URL: http://auth-service:8080
+      PAYMENT_SERVICE_URL: http://payment-service:8080
+      WALLET_SERVICE_URL: http://wallet-ledger-service:8080
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+    depends_on:
+      auth-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+    ports:
+      - "8080:8080"
+    healthcheck: *java-health
+
+  web:
+    build: ../frontend/web-app
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
+  bpsdata:

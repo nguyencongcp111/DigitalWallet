@@ -1,0 +1,79 @@
+package com.digitalwallet.payment.service;
+
+import com.digitalwallet.payment.client.AuthClient;
+import com.digitalwallet.payment.client.FdsClient;
+import com.digitalwallet.payment.client.WalletClient;
+import com.digitalwallet.payment.config.PaymentProperties;
+import com.digitalwallet.payment.domain.Transaction;
+import com.digitalwallet.payment.domain.TransactionRepository;
+import com.digitalwallet.payment.domain.TransactionStatus;
+import com.digitalwallet.payment.domain.TransactionType;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+/** Builds the feature vector from Payment-owned data, calls FDS, applies the policy. */
+@Service
+public class RiskService {
+    private static final Logger log = LoggerFactory.getLogger(RiskService.class);
+
+    private final FdsClient fds;
+    private final TransactionRepository txs;
+    private final AuthClient auth;
+    private final WalletClient wallets;
+    private final PaymentProperties props;
+
+    public RiskService(FdsClient fds, TransactionRepository txs, AuthClient auth, WalletClient wallets,
+                       PaymentProperties props) {
+        this.fds = fds;
+        this.txs = txs;
+        this.auth = auth;
+        this.wallets = wallets;
+        this.props = props;
+    }
+
+    public RiskAssessment assess(Transaction tx) {
+        FdsClient.EvaluationRequest features = features(tx);
+        try {
+            FdsClient.EvaluationResponse r = fds.evaluate(features);
+            if (r == null || r.riskLevel() == null || !"EVALUATED".equals(r.evaluationStatus())) {
+                throw new IllegalStateException("FDS returned no evaluation");
+            }
+            return RiskPolicy.fromFds(r);
+        } catch (Exception e) {
+            log.warn("FDS unavailable for tx {} -> Conditional Fail-open fallback: {}", tx.getId(), e.getMessage());
+            return RiskPolicy.fallback(features, props.fds());
+        }
+    }
+
+    FdsClient.EvaluationRequest features(Transaction tx) {
+        Instant now = Instant.now();
+        int txLastHour = (int) txs.countSince(tx.getInitiatorAccountId(), now.minus(Duration.ofHours(1)), tx.getId());
+        BigDecimal last24h = txs.sumTransfers(tx.getInitiatorAccountId(),
+                List.of(TransactionStatus.COMPLETED, TransactionStatus.PROCESSING), now.minus(Duration.ofHours(24)));
+        boolean newRecipient = tx.getType() == TransactionType.TRANSFER
+                && !txs.hasCompletedTransfer(tx.getSenderWalletId(), tx.getReceiverWalletId());
+        int hour = now.atZone(props.zone()).getHour();
+
+        int ageDays = 0;
+        BigDecimal balance = null;
+        try {
+            Instant created = auth.account(tx.getInitiatorAccountId()).createdAt();
+            ageDays = (int) Duration.between(created, now).toDays();
+        } catch (Exception e) {
+            log.debug("account age unavailable: {}", e.getMessage());
+        }
+        try {
+            balance = wallets.byId(tx.getType() == TransactionType.TRANSFER
+                    ? tx.getSenderWalletId() : tx.getReceiverWalletId()).balance();
+        } catch (Exception e) {
+            log.debug("balance unavailable: {}", e.getMessage());
+        }
+        return new FdsClient.EvaluationRequest(tx.getId(), tx.getType().name(), tx.getInitiatorAccountId(),
+                tx.getAmount(), tx.getFee(), balance, newRecipient, txLastHour, last24h, hour, ageDays);
+    }
+}
