@@ -1,24 +1,58 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert, Field, Row } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
+import { notifyNotificationsChanged } from '../utils/events';
 import { date, dateTime } from '../utils/format';
 
-/** UC06 — account information (+ profile edit, password change). */
+type Msg = { tone: 'error' | 'success' | 'info'; text: string; verifyLink?: boolean };
+
+/** UC06 — account information; UC10 — edit it (including the email). */
 export function ProfilePage() {
   const { account, setAccount } = useAuth();
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState({ fullName: account?.fullName ?? '', dob: account?.dob ?? '', phoneNumber: account?.phoneNumber ?? '' });
+  const [f, setF] = useState({ fullName: '', dob: '', phoneNumber: '', email: '' });
+  const [fieldErr, setFieldErr] = useState<Partial<Record<keyof typeof f, string>>>({});
   const [pw, setPw] = useState({ current: '', next: '' });
-  const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!account) return null;
+
+  const startEdit = () => {
+    setF({ fullName: account.fullName, dob: account.dob ?? '', phoneNumber: account.phoneNumber ?? '', email: account.email });
+    setFieldErr({}); setMsg(null); setEditing(true);
+  };
+
+  const validate = () => {
+    const e: typeof fieldErr = {};
+    if (!f.fullName.trim()) e.fullName = 'Họ và tên không được để trống';
+    if (f.phoneNumber && !/^[0-9+]{9,15}$/.test(f.phoneNumber)) e.phoneNumber = 'Số điện thoại gồm 9–15 chữ số';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = 'Email không hợp lệ';
+    if (f.dob && new Date(f.dob) >= new Date()) e.dob = 'Ngày sinh phải ở trong quá khứ';
+    setFieldErr(e);
+    return Object.keys(e).length === 0;
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validate()) return;
+    setBusy(true); setMsg(null);
     try {
-      setAccount(await api.updateMe({ fullName: f.fullName, dob: f.dob || undefined, phoneNumber: f.phoneNumber || undefined }));
-      setEditing(false); setMsg({ tone: 'success', text: 'Đã cập nhật thông tin' });
-    } catch (err) { setMsg({ tone: 'error', text: (err as Error).message }); }
+      const r = await api.updateMe({
+        fullName: f.fullName, dob: f.dob || undefined, phoneNumber: f.phoneNumber || undefined, email: f.email.trim(),
+      });
+      setAccount(r.account);
+      setEditing(false);
+      notifyNotificationsChanged();
+      setMsg(r.emailChanged
+        ? { tone: 'info', verifyLink: true, text: r.emailOtp
+            ? `Đã cập nhật thông tin. Mã OTP xác thực đã được gửi tới ${r.emailOtp.sentTo}.`
+            : 'Đã cập nhật thông tin. Email mới cần được xác thực.' }
+        : { tone: 'success', text: 'Thay đổi thông tin thành công' });
+    } catch (err) {
+      setMsg({ tone: 'error', text: (err as Error).message });
+    } finally { setBusy(false); }
   };
 
   const changePw = async (e: React.FormEvent) => {
@@ -29,10 +63,16 @@ export function ProfilePage() {
     } catch (err) { setMsg({ tone: 'error', text: (err as Error).message }); }
   };
 
+  const emailChanging = editing && f.email.trim().toLowerCase() !== account.email;
+
   return (
     <div className="stack narrow">
       <h1>Thông tin tài khoản</h1>
-      {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      {msg && (
+        <Alert tone={msg.tone}>
+          {msg.text} {msg.verifyLink && <Link to="/verify-email">Xác thực email ngay</Link>}
+        </Alert>
+      )}
       <div className="card">
         {!editing ? (
           <>
@@ -48,22 +88,34 @@ export function ProfilePage() {
               </Row>
               <Row label="Xác thực email">
                 <span className={`badge ${account.emailVerified ? 'badge-ok' : 'badge-wait'}`}>
-                  {account.emailVerified ? 'Đã xác minh' : 'Chưa xác minh'}</span>
+                  {account.emailVerified ? 'Đã xác thực' : 'Chưa xác thực'}</span>
+                {!account.emailVerified && <Link to="/verify-email" className="reasons">Xác thực ngay</Link>}
               </Row>
               <Row label="Ngày tạo">{dateTime(account.createdAt)}</Row>
             </div>
-            <div className="actions"><button className="btn btn-ghost" onClick={() => setEditing(true)}>Chỉnh sửa</button></div>
+            <div className="actions"><button className="btn btn-ghost" onClick={startEdit}>Chỉnh sửa</button></div>
           </>
         ) : (
-          <form onSubmit={save}>
-            <Field label="Họ và tên"><input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} required /></Field>
+          <form onSubmit={save} noValidate>
+            <h2>Chỉnh sửa thông tin</h2>
+            <Field label="Họ và tên" hint={fieldErr.fullName && <span className="field-error">{fieldErr.fullName}</span>}>
+              <input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} aria-invalid={!!fieldErr.fullName} />
+            </Field>
+            <Field label="Email" hint={fieldErr.email ? <span className="field-error">{fieldErr.email}</span>
+              : emailChanging ? 'Đổi email: email mới sẽ ở trạng thái "Chưa xác thực" và nhận mã OTP để xác thực.' : undefined}>
+              <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} aria-invalid={!!fieldErr.email} />
+            </Field>
             <div className="grid-2">
-              <Field label="Ngày sinh"><input type="date" value={f.dob} onChange={(e) => setF({ ...f, dob: e.target.value })} /></Field>
-              <Field label="Số điện thoại"><input value={f.phoneNumber} onChange={(e) => setF({ ...f, phoneNumber: e.target.value })} pattern="[0-9+]{9,15}" /></Field>
+              <Field label="Ngày sinh" hint={fieldErr.dob && <span className="field-error">{fieldErr.dob}</span>}>
+                <input type="date" value={f.dob} onChange={(e) => setF({ ...f, dob: e.target.value })} aria-invalid={!!fieldErr.dob} />
+              </Field>
+              <Field label="Số điện thoại" hint={fieldErr.phoneNumber && <span className="field-error">{fieldErr.phoneNumber}</span>}>
+                <input value={f.phoneNumber} onChange={(e) => setF({ ...f, phoneNumber: e.target.value })} aria-invalid={!!fieldErr.phoneNumber} />
+              </Field>
             </div>
             <div className="actions">
-              <button className="btn btn-primary">Lưu</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setEditing(false)}>Hủy</button>
+              <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setEditing(false)} disabled={busy}>Hủy</button>
             </div>
           </form>
         )}

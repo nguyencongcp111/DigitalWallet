@@ -68,27 +68,14 @@ export function DashboardPage() {
 }
 
 function VerifyEmailBanner() {
-  const { setAccount } = useAuth();
-  const [code, setCode] = useState('');
-  const [msg, setMsg] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
+  const { account } = useAuth();
   return (
     <div className="card banner">
       <div>
-        <strong>Email chưa được xác minh.</strong>
-        <span className="muted"> Nhập mã 6 số đã gửi tới email của bạn.</span>
+        <strong>Email chưa được xác thực.</strong>
+        <span className="muted"> Xác thực {account?.email} để bảo vệ tài khoản và nhận OTP giao dịch.</span>
       </div>
-      <form className="inline-form" onSubmit={async (e) => {
-        e.preventDefault();
-        try { setAccount(await api.verifyEmail(code)); } catch (err) { setMsg({ tone: 'error', text: (err as Error).message }); }
-      }}>
-        <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} maxLength={6} placeholder="Mã xác minh" inputMode="numeric" />
-        <button className="btn btn-primary btn-sm" disabled={code.length !== 6}>Xác minh</button>
-        <button type="button" className="btn btn-link btn-sm" onClick={async () => {
-          try { setMsg({ tone: 'info', text: (await api.resendVerification()).message }); }
-          catch (err) { setMsg({ tone: 'error', text: (err as Error).message }); }
-        }}>Gửi lại mã</button>
-      </form>
-      {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+      <Link className="btn btn-primary btn-sm" to="/verify-email">Xác thực ngay</Link>
     </div>
   );
 }

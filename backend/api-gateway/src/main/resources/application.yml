@@ -17,7 +17,7 @@ spring:
         - id: auth
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/auth/**
+            - Path=/api/auth/**,/api/notifications/**
         - id: wallet
           uri: ${WALLET_SERVICE_URL:http://localhost:8083}
           predicates:

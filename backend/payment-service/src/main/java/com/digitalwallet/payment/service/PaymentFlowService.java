@@ -42,27 +42,22 @@ public class PaymentFlowService {
     private final TxStore store;
     private final WalletClient wallets;
     private final AuthClient auth;
-    private final OtpService otp;
     private final RiskService risk;
     private final TransactionExecutor executor;
     private final TransactionViews views;
-    private final MailService mail;
     private final PaymentProperties props;
 
     public PaymentFlowService(TransactionRepository txs, LinkedBankAccountRepository banks, TxStore store,
-                              WalletClient wallets, AuthClient auth, OtpService otp, RiskService risk,
-                              TransactionExecutor executor, TransactionViews views, MailService mail,
-                              PaymentProperties props) {
+                              WalletClient wallets, AuthClient auth, RiskService risk,
+                              TransactionExecutor executor, TransactionViews views, PaymentProperties props) {
         this.txs = txs;
         this.banks = banks;
         this.store = store;
         this.wallets = wallets;
         this.auth = auth;
-        this.otp = otp;
         this.risk = risk;
         this.executor = executor;
         this.views = views;
-        this.mail = mail;
         this.props = props;
     }
 
@@ -114,7 +109,7 @@ public class PaymentFlowService {
                 amount, fee, desc, idempotencyKey);
         Transaction saved = saveNew(tx, accountId, idempotencyKey);
         if (!saved.getId().equals(tx.getId())) return views.of(saved, accountId);
-        return views.of(tx, accountId).withOtp(sendOtp(tx, me.email()));
+        return views.of(tx, accountId).withOtp(issueOtp(tx));
     }
 
     // ---------------------------------------------------------------- UC07: create deposit
@@ -142,54 +137,55 @@ public class PaymentFlowService {
                 me.fullName().toUpperCase(Locale.ROOT), amount, desc == null ? "Nạp tiền vào ví" : desc, idempotencyKey);
         Transaction saved = saveNew(tx, accountId, idempotencyKey);
         if (!saved.getId().equals(tx.getId())) return views.of(saved, accountId);
-        return views.of(tx, accountId).withOtp(sendOtp(tx, me.email()));
+        return views.of(tx, accountId).withOtp(issueOtp(tx));
     }
 
     // ---------------------------------------------------------------- UC02: OTP
+    /** UC12 for a transaction: Auth Service enforces cooldown / resend limits and invalidates the old code. */
     public TransactionView resendOtp(UUID accountId, UUID txId) {
         Transaction tx = owned(accountId, txId);
         if (tx.getStatus() != TransactionStatus.PENDING_OTP) {
             throw ApiException.business("INVALID_STATE", "Giao dịch không ở trạng thái chờ OTP");
         }
         expireIfNeeded(tx);
-        switch (otp.tryResend(tx)) {
-            case TOO_SOON -> throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_TOO_SOON",
-                    "Vui lòng đợi " + props.otp().resendCooldownSeconds() + " giây trước khi gửi lại OTP");
-            case LIMIT_REACHED -> throw ApiException.business("RESEND_LIMIT_REACHED",
-                    "Đã vượt số lần gửi lại OTP, vui lòng tạo giao dịch mới");
-            case ALLOWED -> { }
-        }
-        String email = remote(() -> auth.account(accountId)).email();
-        return views.of(tx, accountId).withOtp(deliverOtp(tx, email));
+        return views.of(tx, accountId).withOtp(issueOtp(tx));
     }
 
+    /** UC13 for a transaction: Auth Service checks the challenge (purpose, account, expiry, attempts) and marks it USED. */
     public TransactionView verifyOtp(UUID accountId, UUID txId, String code) {
         Transaction tx = owned(accountId, txId);
-        record Outcome(OtpService.Verification v, ApiException error) {}
-        Outcome outcome = store.withLock(txId, t -> {
-            if (t.getStatus() != TransactionStatus.PENDING_OTP) {
-                return new Outcome(null, ApiException.business("INVALID_STATE", "Giao dịch không ở trạng thái chờ OTP"));
+        if (tx.getStatus() != TransactionStatus.PENDING_OTP) {
+            throw ApiException.business("INVALID_STATE", "Giao dịch không ở trạng thái chờ OTP");
+        }
+        expireIfNeeded(tx);
+
+        AuthClient.OtpVerification v = remote(() -> auth.verifyOtp(accountId, otpPurpose(tx), txId, code));
+        switch (v.result()) {
+            case "OK" -> {
+                ApiException error = store.withLock(txId, t -> {
+                    if (t.getStatus() != TransactionStatus.PENDING_OTP) {
+                        return ApiException.business("INVALID_STATE", "Giao dịch không ở trạng thái chờ OTP");
+                    }
+                    t.moveTo(TransactionStatus.OTP_VERIFIED);
+                    return null;
+                });
+                if (error != null) throw error;
             }
-            if (t.isExpired(props.transactionExpiryMinutes())) {
-                t.end(TransactionStatus.EXPIRED, "TRANSACTION_EXPIRED", "Giao dịch đã hết hạn");
-                return new Outcome(null, ApiException.business("TRANSACTION_EXPIRED", "Giao dịch đã hết hạn, vui lòng tạo lại"));
+            case "INVALID" -> throw ApiException.business("OTP_INVALID",
+                    "Mã OTP không đúng. Bạn còn " + v.remainingAttempts() + " lần thử");
+            case "EXPIRED" -> throw ApiException.business("OTP_EXPIRED", "Mã OTP đã hết hạn, vui lòng gửi lại mã");
+            case "ALREADY_USED" -> throw ApiException.business("OTP_ALREADY_USED", "Mã OTP đã được sử dụng");
+            case "ATTEMPTS_EXCEEDED" -> {
+                store.withLock(txId, t -> {
+                    if (t.getStatus() == TransactionStatus.PENDING_OTP) {
+                        t.fail("OTP_ATTEMPTS_EXCEEDED", "Nhập sai OTP quá số lần cho phép");
+                    }
+                    return null;
+                });
+                throw ApiException.business("OTP_ATTEMPTS_EXCEEDED",
+                        "Nhập sai OTP quá số lần cho phép, giao dịch đã bị hủy");
             }
-            OtpService.Verification v = otp.verify(t, code);
-            switch (v.result()) {
-                case OK -> t.moveTo(TransactionStatus.OTP_VERIFIED);
-                case ATTEMPTS_EXCEEDED -> t.fail("OTP_ATTEMPTS_EXCEEDED", "Nhập sai OTP quá số lần cho phép");
-                default -> { }
-            }
-            return new Outcome(v, null);
-        });
-        if (outcome.error() != null) throw outcome.error();
-        switch (outcome.v().result()) {
-            case INVALID -> throw ApiException.business("OTP_INVALID",
-                    "Mã OTP không đúng. Bạn còn " + outcome.v().remainingAttempts() + " lần thử");
-            case EXPIRED -> throw ApiException.business("OTP_EXPIRED", "Mã OTP đã hết hạn, vui lòng gửi lại mã");
-            case ATTEMPTS_EXCEEDED -> throw ApiException.business("OTP_ATTEMPTS_EXCEEDED",
-                    "Nhập sai OTP quá số lần cho phép, giao dịch đã bị hủy");
-            case OK -> { }
+            default -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng gửi lại mã");
         }
         continueAfterOtp(txId);
         return views.of(store.get(txId), accountId);
@@ -292,24 +288,17 @@ public class PaymentFlowService {
         }
     }
 
-    private TransactionView.Otp sendOtp(Transaction tx, String email) {
-        TransactionView.Otp o = deliverOtp(tx, email);
-        otp.startCooldown(tx);
-        return o;
-    }
-
-    private TransactionView.Otp deliverOtp(Transaction tx, String email) {
-        String code = otp.generate(tx);
-        String what = tx.getType() == TransactionType.TRANSFER
+    /** UC12: ask Auth Service to create an OTPChallenge bound to this transaction and email it. */
+    private TransactionView.Otp issueOtp(Transaction tx) {
+        String summary = tx.getType() == TransactionType.TRANSFER
                 ? "chuyển " + vnd(tx.getAmount()) + " tới " + tx.getReceiverName() + " (ví " + tx.getReceiverWalletNumber() + ")"
                 : "nạp " + vnd(tx.getAmount()) + " vào ví " + tx.getReceiverWalletNumber();
-        boolean sent = mail.send(email, "[Ví điện tử] Mã OTP xác thực giao dịch",
-                "Mã OTP để xác thực giao dịch " + what + " là:\n\n    " + code + "\n\n"
-                        + "Mã có hiệu lực trong " + (props.otp().ttlSeconds() / 60) + " phút và chỉ dùng cho giao dịch này.\n"
-                        + "Mã giao dịch: " + tx.getId() + "\n\n"
-                        + "KHÔNG chia sẻ mã OTP cho bất kỳ ai.\n(Hệ thống ví điện tử mô phỏng — không xử lý tiền thật.)");
-        if (!sent) log.warn("OTP email for tx {} could not be delivered", tx.getId());
-        return new TransactionView.Otp(maskEmail(email), otp.expiresAt(), props.otp().resendCooldownSeconds());
+        AuthClient.OtpIssued o = remote(() -> auth.issueOtp(tx.getInitiatorAccountId(), otpPurpose(tx), tx.getId(), summary));
+        return new TransactionView.Otp(o.sentTo(), o.expiresAt(), o.resendAfterSeconds());
+    }
+
+    private static String otpPurpose(Transaction tx) {
+        return tx.getType() == TransactionType.TRANSFER ? "TRANSFER_CONFIRMATION" : "DEPOSIT_CONFIRMATION";
     }
 
     private WalletClient.WalletInfo recipientWallet(String walletNumber) {

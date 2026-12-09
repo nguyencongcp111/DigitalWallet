@@ -96,6 +96,35 @@ export interface LinkedBankAccount {
   linkedAt: string;
 }
 
+export interface OtpIssued {
+  otpId: string;
+  sentTo: string;
+  expiresAt: string;
+  resendAfterSeconds: number;
+}
+
+/** UC10 response. */
+export interface ProfileUpdate {
+  account: Account;
+  emailChanged: boolean;
+  emailOtp?: OtpIssued | null;
+}
+
+export interface AppNotification {
+  notificationId: string;
+  type: string;
+  title: string;
+  message: string;
+  action?: 'VERIFY_EMAIL' | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationList {
+  items: AppNotification[];
+  unreadCount: number;
+}
+
 export interface Recipient {
   walletNumber: string;
   fullName: string;

@@ -152,6 +152,49 @@ def main():
     s, _ = call("POST", "/api/auth/login", {"email": a["email"], "password": "wrong-password"})
     check(s == 401, "wrong password -> 401")
 
+    print("== Notifications + UC11/UC12/UC13 (OTPChallenge, purpose EMAIL_VERIFICATION)")
+    s, n = call("GET", "/api/notifications", token=a["token"])
+    check(s == 200 and any(x["type"] == "EMAIL_VERIFIED" for x in n["items"])
+          and all(x["read"] for x in n["items"] if x["action"] == "VERIFY_EMAIL"),
+          "verification resolves the VERIFY_EMAIL notification and adds EMAIL_VERIFIED")
+    s, r = call("POST", "/api/auth/verify-email/otp", token=a["token"])
+    check(s == 422 and r["code"] == "ALREADY_VERIFIED", "UC12: no OTP for an already verified email")
+    s, n = call("GET", "/api/notifications", token=c["token"])
+    check(n["unreadCount"] >= 1 and n["items"][0]["action"] == "VERIFY_EMAIL", "new account gets a VERIFY_EMAIL notification")
+    s, r = call("POST", "/api/auth/verify-email/otp", token=c["token"])
+    check(s == 429 and r["code"] == "RESEND_TOO_SOON", "UC12: resend cooldown right after the default OTP")
+    code_c = mail_code(c["email"])
+    bad = f"{(int(code_c) + 1) % 1000000:06d}"
+    s, r = call("POST", "/api/auth/verify-email", {"code": bad}, token=c["token"])
+    check(s == 422 and r["code"] == "OTP_INVALID" and "4" in r["message"], "UC13: wrong code counts an attempt")
+    s, me = call("POST", "/api/auth/verify-email", {"code": code_c}, token=c["token"])
+    check(s == 200 and me["emailVerified"], "UC13: correct code verifies the email")
+    s, r = call("POST", "/api/auth/verify-email", {"code": code_c}, token=c["token"])
+    check(s == 200 and r["emailVerified"], "verifying again is a no-op once verified")
+
+    print("== UC10 Edit account information")
+    s, r = call("PUT", "/api/auth/me", {"fullName": "", "email": b["email"]}, token=b["token"])
+    check(s == 400, "invalid fields rejected")
+    s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "email": a["email"]}, token=b["token"])
+    check(s == 409 and r["code"] == "EMAIL_EXISTS", "email already used by another account -> 409")
+    s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "phoneNumber": "0912345678",
+                                         "email": b["email"]}, token=b["token"])
+    check(s == 200 and not r["emailChanged"] and r["account"]["phoneNumber"] == "0912345678", "update phone, same email")
+    new_email = "new." + b["email"]
+    s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "email": new_email.upper()}, token=b["token"])
+    check(s == 200 and r["emailChanged"] and r["account"]["email"] == new_email
+          and r["account"]["emailVerified"] is False and r["emailOtp"], "new email -> unverified + OTP sent to it")
+    s, n = call("GET", "/api/notifications", token=b["token"])
+    types = [x["type"] for x in n["items"]]
+    check("PROFILE_UPDATED" in types and n["items"][0]["action"] == "VERIFY_EMAIL", "UC10 notifications created")
+    s, me = call("POST", "/api/auth/verify-email", {"code": mail_code(new_email)}, token=b["token"])
+    check(s == 200 and me["emailVerified"], "new email verified with OTP sent to the new address")
+    s, _ = call("POST", "/api/auth/login", {"email": b["email"], "password": "Passw0rd!"})
+    check(s == 401, "old email can no longer log in")
+    s, r = call("POST", "/api/auth/login", {"email": new_email, "password": "Passw0rd!"})
+    check(s == 200, "login with the new email")
+    b["email"] = new_email
+
     print("== UC08/UC09 Linked bank accounts (BPS)")
     acct_no = f"{random.randint(10**8, 10**9 - 1)}001"
     s, lba = call("POST", "/api/bank-accounts", {"bankCode": "VCB", "accountNumber": acct_no}, token=a["token"])
@@ -192,6 +235,15 @@ def main():
     check(s == 200 and tx["status"] == "COMPLETED", f"transfer 150,000 completed (risk {tx['risk']['riskLevel']})")
     check(balance(a) == 1850000 and balance(b) == 150000, "balances A=1,850,000 B=150,000")
     t_ab = tx["transactionId"]
+    s, r = call("POST", f"/api/transactions/{t_ab}/otp/verify", {"otp": "123456"}, token=a["token"])
+    check(s == 422 and r["code"] == "INVALID_STATE", "a used transaction cannot be confirmed again")
+
+    print("== Transaction OTP resend invalidates the previous code (UC12)")
+    s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 2000}, token=a["token"],
+                 headers={"Idempotency-Key": str(uuid.uuid4())})
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/resend", token=a["token"])
+    check(s == 429 and r["code"] == "RESEND_TOO_SOON", "resend blocked during cooldown")
+    call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
 
     print("== OTP attempts limit")
     key = str(uuid.uuid4())

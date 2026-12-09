@@ -2,6 +2,7 @@ package com.digitalwallet.auth.web;
 
 import com.digitalwallet.auth.service.AccountDto;
 import com.digitalwallet.auth.service.AuthService;
+import com.digitalwallet.auth.service.OtpChallengeService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
@@ -20,11 +21,14 @@ public class AuthController {
             @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber,
             @NotBlank @Size(min = 8, max = 72, message = "Mật khẩu phải từ 8 đến 72 ký tự") String password) {}
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
-    public record UpdateProfileRequest(@NotBlank @Size(max = 150) String fullName, @Past LocalDate dob,
-            @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber) {}
+    public record UpdateProfileRequest(
+            @NotBlank(message = "Họ và tên không được để trống") @Size(max = 150) String fullName,
+            @Past(message = "Ngày sinh phải ở trong quá khứ") LocalDate dob,
+            @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber,
+            @Email(message = "Email không hợp lệ") @Size(max = 255) String email) {}
     public record ChangePasswordRequest(@NotBlank String currentPassword,
             @NotBlank @Size(min = 8, max = 72, message = "Mật khẩu phải từ 8 đến 72 ký tự") String newPassword) {}
-    public record VerifyEmailRequest(@NotBlank @Pattern(regexp = "^[0-9]{6}$", message = "Mã gồm 6 chữ số") String code) {}
+    public record VerifyEmailRequest(@NotBlank @Pattern(regexp = "^[0-9]{6}$", message = "OTP gồm 6 chữ số") String code) {}
 
     private final AuthService auth;
 
@@ -41,14 +45,17 @@ public class AuthController {
         return auth.login(r.email(), r.password());
     }
 
+    // UC06
     @GetMapping("/me")
     public AccountDto me(@RequestHeader("X-Account-Id") UUID accountId) {
         return auth.get(accountId);
     }
 
+    // UC10
     @PutMapping("/me")
-    public AccountDto update(@RequestHeader("X-Account-Id") UUID accountId, @Valid @RequestBody UpdateProfileRequest r) {
-        return auth.updateProfile(accountId, r.fullName(), r.dob(), r.phoneNumber());
+    public AuthService.ProfileUpdate update(@RequestHeader("X-Account-Id") UUID accountId,
+                                            @Valid @RequestBody UpdateProfileRequest r) {
+        return auth.updateProfile(accountId, r.fullName(), r.dob(), r.phoneNumber(), r.email());
     }
 
     @PostMapping("/me/password")
@@ -58,14 +65,14 @@ public class AuthController {
         return Map.of("message", "Đổi mật khẩu thành công");
     }
 
+    // UC11 = UC12 (request OTP) + UC13 (verify OTP) with purpose EMAIL_VERIFICATION
+    @PostMapping("/verify-email/otp")
+    public OtpChallengeService.Issued requestEmailOtp(@RequestHeader("X-Account-Id") UUID accountId) {
+        return auth.requestEmailOtp(accountId);
+    }
+
     @PostMapping("/verify-email")
     public AccountDto verifyEmail(@RequestHeader("X-Account-Id") UUID accountId, @Valid @RequestBody VerifyEmailRequest r) {
         return auth.verifyEmail(accountId, r.code());
-    }
-
-    @PostMapping("/verify-email/resend")
-    public Map<String, String> resend(@RequestHeader("X-Account-Id") UUID accountId) {
-        auth.resendVerification(accountId);
-        return Map.of("message", "Đã gửi lại mã xác minh tới email");
     }
 }

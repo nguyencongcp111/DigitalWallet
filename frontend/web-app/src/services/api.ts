@@ -1,5 +1,6 @@
 import type {
-  Account, Bank, LinkedBankAccount, Page, Recipient, TokenResponse, Transaction, Wallet,
+  Account, Bank, LinkedBankAccount, NotificationList, OtpIssued, Page, ProfileUpdate, Recipient, TokenResponse,
+  Transaction, Wallet,
 } from '../types';
 
 const TOKEN_KEY = 'dw.token';
@@ -59,11 +60,16 @@ export const api = {
     request<TokenResponse>('POST', '/auth/register', b),
   login: (email: string, password: string) => request<TokenResponse>('POST', '/auth/login', { email, password }),
   me: () => request<Account>('GET', '/auth/me'),
-  updateMe: (b: { fullName: string; dob?: string; phoneNumber?: string }) => request<Account>('PUT', '/auth/me', b),
+  updateMe: (b: { fullName: string; dob?: string; phoneNumber?: string; email?: string }) =>
+    request<ProfileUpdate>('PUT', '/auth/me', b),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ message: string }>('POST', '/auth/me/password', { currentPassword, newPassword }),
+  requestEmailOtp: () => request<OtpIssued>('POST', '/auth/verify-email/otp'),
   verifyEmail: (code: string) => request<Account>('POST', '/auth/verify-email', { code }),
-  resendVerification: () => request<{ message: string }>('POST', '/auth/verify-email/resend'),
+
+  notifications: (limit = 20) => request<NotificationList>('GET', `/notifications?limit=${limit}`),
+  readNotification: (id: string) => request<unknown>('POST', `/notifications/${id}/read`),
+  readAllNotifications: () => request<unknown>('POST', '/notifications/read-all'),
 
   wallet: () => request<Wallet>('GET', '/wallets/me'),
 

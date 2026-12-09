@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { NotificationBell } from './NotificationBell';
 
 const links = [
   { to: '/', label: 'Tổng quan', end: true },
@@ -29,6 +30,7 @@ export function Layout() {
           ))}
         </nav>
         <div className="user">
+          <NotificationBell />
           <span className="user-name">{account?.fullName}</span>
           <button className="btn btn-ghost btn-sm" onClick={() => { signOut(); navigate('/login'); }}>Đăng xuất</button>
         </div>

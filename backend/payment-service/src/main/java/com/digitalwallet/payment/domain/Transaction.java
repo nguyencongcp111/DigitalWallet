@@ -160,12 +160,6 @@ public class Transaction {
         return createdAt.plusSeconds(expiryMinutes * 60L).isBefore(Instant.now());
     }
 
-    /** Fields the OTP is bound to: changing any of them invalidates the OTP. */
-    public String otpBinding() {
-        return String.join("|", id.toString(), type.name(), amount.setScale(2).toPlainString(), fee.setScale(2).toPlainString(),
-                String.valueOf(senderWalletId), receiverWalletId.toString(), String.valueOf(linkedBankAccountId),
-                description == null ? "" : description);
-    }
 
     public UUID getId() { return id; }
     public TransactionType getType() { return type; }

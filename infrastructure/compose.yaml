@@ -118,20 +118,14 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/payment_db
       DB_USER: payment_user
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_pw}
-      REDIS_HOST: redis
-      OTP_PEPPER: ${OTP_PEPPER:-change-me-dev-otp-pepper}
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      MAIL_FROM: ${MAIL_FROM:-no-reply@digital-wallet.local}
       AUTH_SERVICE_URL: http://auth-service:8080
       WALLET_SERVICE_URL: http://wallet-ledger-service:8080
       FDS_URL: http://fraud-detection-service:8000
       BPS_URL: http://bank-payment-simulator:8090
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
       wallet-ledger-service: { condition: service_healthy }
-      auth-service: { condition: service_healthy }
+      auth-service: { condition: service_healthy }   # OTPChallenge is created/verified by Auth Service
       bank-payment-simulator: { condition: service_healthy }
       # FDS is deliberately NOT a hard dependency: Payment applies Conditional Fail-open when it is down.
     healthcheck: *java-health

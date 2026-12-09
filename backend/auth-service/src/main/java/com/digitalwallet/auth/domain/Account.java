@@ -50,6 +50,15 @@ public class Account {
         this.updatedAt = Instant.now();
     }
 
+    /** UC10: a new email must be verified again. Returns true if the email actually changed. */
+    public boolean changeEmail(String newEmail) {
+        if (newEmail.equals(this.email)) return false;
+        this.email = newEmail;
+        this.emailVerified = false;
+        this.updatedAt = Instant.now();
+        return true;
+    }
+
     public void changePasswordHash(String hash) { this.passwordHash = hash; this.updatedAt = Instant.now(); }
     public void markEmailVerified() { this.emailVerified = true; this.updatedAt = Instant.now(); }
 

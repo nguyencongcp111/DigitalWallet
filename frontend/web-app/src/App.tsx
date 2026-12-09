@@ -12,6 +12,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { TransactionDetailPage } from './pages/TransactionDetailPage';
 import { TransferPage } from './pages/TransferPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { account, loading } = useAuth();
@@ -34,6 +35,7 @@ export function App() {
         <Route path="history/:id" element={<TransactionDetailPage />} />
         <Route path="bank-accounts" element={<BankAccountsPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

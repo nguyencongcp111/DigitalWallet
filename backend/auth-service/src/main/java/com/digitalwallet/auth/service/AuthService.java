@@ -3,77 +3,91 @@ package com.digitalwallet.auth.service;
 import com.digitalwallet.auth.common.ApiException;
 import com.digitalwallet.auth.domain.Account;
 import com.digitalwallet.auth.domain.AccountRepository;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
+import com.digitalwallet.auth.domain.OtpChallenge.Purpose;
+import com.digitalwallet.auth.domain.OtpChallenge.ReferenceType;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AuthService {
     public record TokenResponse(String accessToken, String tokenType, long expiresIn, AccountDto account) {}
 
-    private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Duration VERIFY_TTL = Duration.ofMinutes(15);
-    private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
-    private static final int VERIFY_MAX_ATTEMPTS = 5;
+    /** UC10 result: the updated account, plus where a verification OTP was sent (if any). */
+    public record ProfileUpdate(AccountDto account, boolean emailChanged, OtpChallengeService.Issued emailOtp) {}
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final AccountRepository accounts;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final JwtService jwt;
     private final WalletClient walletClient;
-    private final MailService mail;
+    private final OtpChallengeService otp;
+    private final NotificationService notifications;
     private final StringRedisTemplate redis;
-    private final String pepper;
+    private final TransactionTemplate tx;
     private final int maxLoginFailures;
     private final Duration lockDuration;
 
-    public AuthService(AccountRepository accounts, JwtService jwt, WalletClient walletClient, MailService mail,
-                       StringRedisTemplate redis, @Value("${app.otp-pepper}") String pepper,
+    public AuthService(AccountRepository accounts, JwtService jwt, WalletClient walletClient, OtpChallengeService otp,
+                       NotificationService notifications, StringRedisTemplate redis, PlatformTransactionManager tm,
                        @Value("${app.login.max-failures}") int maxLoginFailures,
                        @Value("${app.login.lock-minutes}") long lockMinutes) {
         this.accounts = accounts;
         this.jwt = jwt;
         this.walletClient = walletClient;
-        this.mail = mail;
+        this.otp = otp;
+        this.notifications = notifications;
         this.redis = redis;
-        this.pepper = pepper;
+        this.tx = new TransactionTemplate(tm);
         this.maxLoginFailures = maxLoginFailures;
         this.lockDuration = Duration.ofMinutes(lockMinutes);
     }
 
-    /** Creates the account and its wallet (one account owns exactly one wallet). */
-    @Transactional
+    /** Creates the account and its wallet (one account owns exactly one wallet), then sends the email OTP. */
     public TokenResponse register(String fullName, LocalDate dob, String email, String phone, String password) {
-        String normalized = email.trim().toLowerCase(Locale.ROOT);
-        if (accounts.existsByEmail(normalized)) {
+        String normalized = normalizeEmail(email);
+        Account a;
+        try {
+          a = tx.execute(s -> {
+            if (accounts.existsByEmail(normalized)) {
+                throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
+            }
+            Account created = accounts.saveAndFlush(new Account(fullName.trim(), dob, normalized, phone, encoder.encode(password)));
+            try {
+                // Wallet creation is idempotent, so if the account insert later rolls back a retry is harmless.
+                walletClient.createWallet(created.getId());
+            } catch (Exception e) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WALLET_UNAVAILABLE",
+                        "Không thể khởi tạo ví, vui lòng thử lại sau");
+            }
+            notifications.notify(created.getId(), "EMAIL_VERIFICATION_REQUIRED", "Xác thực email",
+                    "Vui lòng xác thực email " + normalized + " để hoàn tất đăng ký tài khoản.",
+                    NotificationService.ACTION_VERIFY_EMAIL);
+            return created;
+          });
+        } catch (DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
         }
-        Account a = accounts.saveAndFlush(new Account(fullName.trim(), dob, normalized, phone, encoder.encode(password)));
-        try {
-            // Wallet creation is idempotent, so if the account insert later rolls back a retry is harmless.
-            walletClient.createWallet(a.getId());
-        } catch (Exception e) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WALLET_UNAVAILABLE",
-                    "Không thể khởi tạo ví, vui lòng thử lại sau");
-        }
-        sendVerificationCode(a);
+        sendEmailOtpQuietly(a.getId());   // UC11 precondition: the first OTP is sent by default
         return token(a);
     }
 
     @Transactional(readOnly = true)
     public TokenResponse login(String email, String password) {
-        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        String normalized = normalizeEmail(email);
         String failKey = "auth:login-fail:" + normalized;
         String fails = redis.opsForValue().get(failKey);
         if (fails != null && Integer.parseInt(fails) >= maxLoginFailures) {
@@ -98,11 +112,37 @@ public class AuthService {
         return AccountDto.of(find(accountId));
     }
 
-    @Transactional
-    public AccountDto updateProfile(UUID accountId, String fullName, LocalDate dob, String phone) {
-        Account a = find(accountId);
-        a.updateProfile(fullName.trim(), dob, phone);
-        return AccountDto.of(a);
+    // ------------------------------------------------------------------ UC10: edit account information
+    public ProfileUpdate updateProfile(UUID accountId, String fullName, LocalDate dob, String phone, String email) {
+        boolean[] changed = {false};
+        AccountDto updated;
+        try {
+            updated = tx.execute(s -> {
+                Account a = find(accountId);
+                if (email != null && !email.isBlank()) {
+                    String normalized = normalizeEmail(email);
+                    if (!normalized.equals(a.getEmail()) && accounts.existsByEmail(normalized)) {
+                        throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
+                    }
+                    changed[0] = a.changeEmail(normalized);   // new email -> "chưa xác thực"
+                }
+                a.updateProfile(fullName.trim(), dob, phone);
+                accounts.flush();
+                notifications.notify(accountId, "PROFILE_UPDATED", "Thay đổi thông tin thành công",
+                        changed[0] ? "Thông tin tài khoản đã được cập nhật. Email mới cần được xác thực."
+                                : "Thông tin tài khoản của bạn đã được cập nhật.", null);
+                if (changed[0]) {
+                    notifications.notify(accountId, "EMAIL_VERIFICATION_REQUIRED", "Xác thực email mới",
+                            "Vui lòng xác thực email " + a.getEmail() + ". Mã OTP đã được gửi tới email này.",
+                            NotificationService.ACTION_VERIFY_EMAIL);
+                }
+                return AccountDto.of(a);
+            });
+        } catch (DataIntegrityViolationException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
+        }
+        OtpChallengeService.Issued sent = changed[0] ? sendEmailOtpQuietly(accountId) : null;
+        return new ProfileUpdate(updated, changed[0], sent);
     }
 
     @Transactional
@@ -114,58 +154,56 @@ public class AuthService {
         a.changePasswordHash(encoder.encode(next));
     }
 
-    @Transactional(readOnly = true)
-    public void resendVerification(UUID accountId) {
-        Account a = find(accountId);
-        if (a.isEmailVerified()) throw ApiException.business("ALREADY_VERIFIED", "Email đã được xác minh");
-        String cooldown = "auth:verify-cooldown:" + accountId;
-        if (Boolean.FALSE.equals(redis.opsForValue().setIfAbsent(cooldown, "1", RESEND_COOLDOWN))) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_TOO_SOON", "Vui lòng đợi 60 giây trước khi gửi lại mã");
-        }
-        sendVerificationCode(a);
+    // ------------------------------------------------------------------ UC11 (+UC12/UC13): verify email
+    public OtpChallengeService.Issued requestEmailOtp(UUID accountId) {
+        Account a = tx.execute(s -> find(accountId));
+        if (a.isEmailVerified()) throw ApiException.business("ALREADY_VERIFIED", "Email đã được xác thực");
+        return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null);
     }
 
-    @Transactional
+    /** Not transactional on purpose: a wrong code must still commit the attempt counter. */
     public AccountDto verifyEmail(UUID accountId, String code) {
-        Account a = find(accountId);
-        if (a.isEmailVerified()) return AccountDto.of(a);
-        String key = "auth:verify:" + accountId;
-        String attemptsKey = key + ":attempts";
-        String expected = redis.opsForValue().get(key);
-        if (expected == null) throw ApiException.business("CODE_EXPIRED", "Mã xác minh đã hết hạn, vui lòng gửi lại mã");
-        Long attempts = redis.opsForValue().increment(attemptsKey);
-        redis.expire(attemptsKey, VERIFY_TTL);
-        if (attempts != null && attempts > VERIFY_MAX_ATTEMPTS) {
-            redis.delete(key);
-            throw ApiException.business("TOO_MANY_ATTEMPTS", "Nhập sai quá số lần cho phép, vui lòng gửi lại mã");
-        }
-        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                hash(accountId, code.trim()).getBytes(StandardCharsets.UTF_8))) {
-            throw ApiException.business("INVALID_CODE", "Mã xác minh không đúng");
-        }
-        redis.delete(key);
-        redis.delete(attemptsKey);
-        a.markEmailVerified();
-        return AccountDto.of(a);
+        Account current = tx.execute(s -> find(accountId));
+        if (current.isEmailVerified()) return AccountDto.of(current);
+        OtpChallengeService.Verification v = otp.verify(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT,
+                accountId.toString(), code, current.getEmail());
+        throwIfNotOk(v);
+        return tx.execute(s -> {
+            Account a = find(accountId);
+            a.markEmailVerified();
+            notifications.resolveAction(accountId, NotificationService.ACTION_VERIFY_EMAIL);
+            notifications.notify(accountId, "EMAIL_VERIFIED", "Xác thực email thành công",
+                    "Email " + a.getEmail() + " đã được xác thực.", null);
+            return AccountDto.of(a);
+        });
     }
 
-    private void sendVerificationCode(Account a) {
-        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-        redis.opsForValue().set("auth:verify:" + a.getId(), hash(a.getId(), code), VERIFY_TTL);
-        redis.delete("auth:verify:" + a.getId() + ":attempts");
-        mail.send(a.getEmail(), "[Ví điện tử] Mã xác minh email",
-                "Xin chào " + a.getFullName() + ",\n\nMã xác minh email của bạn là: " + code
-                        + "\nMã có hiệu lực trong 15 phút.\n\nĐây là hệ thống ví điện tử mô phỏng.");
+    /** Maps a UC13 result to the API error the user sees. */
+    public static void throwIfNotOk(OtpChallengeService.Verification v) {
+        switch (v.result()) {
+            case OK -> { }
+            case INVALID -> throw ApiException.business("OTP_INVALID",
+                    "Mã OTP không đúng. Bạn còn " + v.remainingAttempts() + " lần thử");
+            case EXPIRED -> throw ApiException.business("OTP_EXPIRED", "Mã OTP đã hết hạn, vui lòng gửi lại mã");
+            case ATTEMPTS_EXCEEDED -> throw ApiException.business("OTP_ATTEMPTS_EXCEEDED",
+                    "Nhập sai OTP quá số lần cho phép, vui lòng gửi lại mã");
+            case ALREADY_USED -> throw ApiException.business("OTP_ALREADY_USED", "Mã OTP đã được sử dụng");
+            case NOT_FOUND -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng yêu cầu gửi OTP");
+        }
     }
 
-    private String hash(UUID accountId, String code) {
+    private OtpChallengeService.Issued sendEmailOtpQuietly(UUID accountId) {
         try {
-            byte[] d = MessageDigest.getInstance("SHA-256")
-                    .digest((pepper + ":" + accountId + ":" + code).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(d);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+            return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null);
+        } catch (ApiException e) {
+            // e.g. rate limit: the user can request a new code from the notification.
+            log.info("Email OTP not sent for {}: {}", accountId, e.getCode());
+            return null;
         }
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private Account find(UUID id) {

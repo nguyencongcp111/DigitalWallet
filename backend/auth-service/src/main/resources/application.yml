@@ -35,6 +35,14 @@ app:
   login:
     max-failures: 5
     lock-minutes: 15
+  # OTPChallenge (UC12 / UC13)
+  otp:
+    ttl-seconds: 300                    # transaction confirmation
+    email-ttl-seconds: 900              # email verification
+    max-attempts: 5
+    resend-cooldown-seconds: 60
+    max-sends-per-reference: 4          # first send + 3 resends per business object
+    max-sends-per-account-per-hour: 20
 
 management:
   endpoints:

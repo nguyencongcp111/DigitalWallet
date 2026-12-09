@@ -6,25 +6,25 @@ Hệ thống mô phỏng ví điện tử theo kiến trúc microservices, tích
 ## Kiến trúc
 
 ```
-Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) ──┬─► Auth Service ────────────► auth_db
+Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) ──┬─► Auth Service ────────────► auth_db, Redis (giới hạn gửi OTP)
                                                                  ├─► Wallet & Ledger Service ─► wallet_db
-                                                                 └─► Payment Service ─────────► payment_db, Redis (OTP)
+                                                                 └─► Payment Service ─────────► payment_db
                                                                         ├─► Wallet & Ledger (/internal)
-                                                                        ├─► Auth (/internal: email, tên)
+                                                                        ├─► Auth (/internal: tài khoản, tạo/xác thực OTPChallenge)
                                                                         ├─► FDS (FastAPI, rule-based)
                                                                         ├─► Bank Payment Simulator (FastAPI + SQLite)
-                                                                        └─► SMTP → Mailpit
+                                                                        └─► (email OTP do Auth Service gửi qua SMTP → Mailpit)
 ```
 
 | Thành phần | Công nghệ | Trách nhiệm |
 |---|---|---|
 | `backend/api-gateway` | Spring Cloud Gateway | Định tuyến `/api/**`, xác thực JWT, gắn `X-Account-Id` (xoá header giả mạo từ client) |
-| `backend/auth-service` | Spring Boot, BCrypt, JWT | Đăng ký (tạo ví), đăng nhập, hồ sơ, xác minh email, khoá tạm khi sai mật khẩu 5 lần |
+| `backend/auth-service` | Spring Boot, BCrypt, JWT | Đăng ký (tạo ví), đăng nhập, hồ sơ (UC10), xác thực email (UC11), **OTPChallenge (UC12/UC13)**, trung tâm thông báo, khoá tạm khi sai mật khẩu 5 lần |
 | `backend/wallet-ledger-service` | Spring Boot, PostgreSQL | Ví, số dư, LedgerAccount/LedgerEntry; **nơi duy nhất thay đổi số dư** |
-| `backend/payment-service` | Spring Boot, Redis | Chuyển/nạp tiền, OTP, tài khoản liên kết, gọi FDS/BPS, chính sách rủi ro, đối soát |
+| `backend/payment-service` | Spring Boot | Chuyển/nạp tiền (yêu cầu OTP qua Auth), tài khoản liên kết, gọi FDS/BPS, chính sách rủi ro, đối soát |
 | `fraud-detection-service` | FastAPI | Tính Risk Score và LOW/MEDIUM/HIGH (rule-based baseline) |
 | `bank-payment-simulator` | FastAPI + SQLite | Ngân hàng giả lập: xác nhận liên kết, trừ tiền, hoàn tiền |
-| `frontend/web-app` | React 18 + TypeScript + Vite | Giao diện UC01–UC09 |
+| `frontend/web-app` | React 18 + TypeScript + Vite | Giao diện UC01–UC11, chuông thông báo |
 
 ## Chạy hệ thống
 
@@ -90,7 +90,9 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Thứ tự gọi khi nạp tiền | OTP → FDS → BPS trừ tiền → Wallet ghi có. Nếu ví từ chối ghi có sau khi ngân hàng đã trừ tiền → hoàn tiền qua BPS |
 | `provider_reference` | Lưu ở `transactions.bank_reference` (mã thanh toán) và `linked_bank_accounts.link_reference` (mã liên kết) |
 | Giao tiếp giữa service | REST đồng bộ, endpoint nội bộ `/internal/**` bảo vệ bằng `X-Internal-Token`, không đi qua gateway. RabbitMQ chưa dùng trong V1 |
-| OTP | 6 số, hiệu lực 5 phút, tối đa 5 lần nhập sai/giao dịch, gửi lại tối đa 3 lần (cách nhau 60s); lưu SHA-256 có pepper, gắn với dữ liệu giao dịch |
+| OTP (Update 9/12/2026) | Auth Service sở hữu `otp_challenges` (auth_db): purpose `TRANSFER_CONFIRMATION`/`DEPOSIT_CONFIRMATION`/`EMAIL_VERIFICATION`, reference `TRANSACTION`/`ACCOUNT`, trạng thái `AVAILABLE → USED/EXPIRED/INVALIDATED`, chỉ lưu SHA-256(pepper, otp_id, code). 6 số; 5 phút (giao dịch) / 15 phút (email); tối đa 5 lần sai; dùng một lần; gửi mã mới vô hiệu hoá mã cũ. Redis chỉ giữ cooldown 60s, tối đa 4 lần gửi/đối tượng và 20 lần gửi/tài khoản/giờ. Payment gọi `/internal/otp-challenges` để tạo/xác thực |
+| Đổi email (UC10) | Đổi ngay: email mới → `email_verified=false`, OTP `EMAIL_VERIFICATION` gửi tới email mới; OTP giao dịch sau đó gửi tới email mới. Mã đã gửi tới email cũ không còn dùng được |
+| Thông báo | Bảng `notifications` trong auth_db: đổi thông tin, nhắc xác thực email (nhấn → mở form OTP), xác thực thành công |
 | Hạn mức | Chuyển: 1.000 ₫ – 50 triệu/giao dịch, 200 triệu/ngày; Nạp: 10.000 ₫ – 100 triệu; phí chuyển 0 ₫ (cấu hình được) |
 | Trạng thái Transaction | `PENDING_OTP → OTP_VERIFIED → (PENDING_STEP_UP →) PROCESSING → COMPLETED/FAILED`, hoặc `CANCELLED`/`EXPIRED` (15 phút) |
 | Định danh đăng nhập | Email (hiển thị làm "Username") |
@@ -113,7 +115,9 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 |---|---|---|
 | POST | `/api/auth/register`, `/api/auth/login` | Đăng ký / đăng nhập |
 | GET/PUT | `/api/auth/me` · POST `/api/auth/me/password` | UC06 |
-| POST | `/api/auth/verify-email`, `/api/auth/verify-email/resend` | Xác minh email |
+| PUT | `/api/auth/me` (fullName, dob, phoneNumber, email) | UC10 |
+| POST | `/api/auth/verify-email/otp` · `/api/auth/verify-email` | UC11 (gửi OTP / xác thực) |
+| GET | `/api/notifications` · POST `/api/notifications/{id}/read` · `/read-all` | Thông báo |
 | GET | `/api/wallets/me` · `/api/wallets/me/reconciliation` | UC03 |
 | GET | `/api/transfers/recipient?walletNumber=` | UC01 xác minh người nhận |
 | POST | `/api/transfers` (header `Idempotency-Key`) | UC01 |
