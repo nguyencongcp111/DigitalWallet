@@ -10,6 +10,8 @@ import org.springframework.web.client.RestClient;
 /** Auth Service: account data and OTPChallenge (Auth owns OTP creation / verification). */
 @Component
 public class AuthClient {
+    public static final String CALLER = "payment-service";
+
     public record AccountInfo(UUID accountId, String fullName, String email, String accountStatus,
                               boolean emailVerified, Instant createdAt) {}
 
@@ -30,8 +32,11 @@ public class AuthClient {
                 client.get().uri("/internal/accounts/{id}", accountId).retrieve().body(AccountInfo.class));
     }
 
-    public OtpIssued issueOtp(UUID accountId, String purpose, UUID transactionId, String summary) {
+    /** A retry with the same {@code idempotencyKey} gets the stored answer and no second email (review A3). */
+    public OtpIssued issueOtp(UUID accountId, String purpose, UUID transactionId, String summary, String idempotencyKey) {
         return Remote.call("auth-service", () -> client.post().uri("/internal/otp-challenges")
+                .header("X-Caller-Service", CALLER)
+                .header("Idempotency-Key", idempotencyKey)
                 .body(Map.of("accountId", accountId, "purpose", purpose, "referenceType", "TRANSACTION",
                         "referenceId", transactionId.toString(), "summary", summary))
                 .retrieve().body(OtpIssued.class));

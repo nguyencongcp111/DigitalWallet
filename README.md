@@ -90,8 +90,9 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Thứ tự gọi khi nạp tiền | OTP → FDS → BPS trừ tiền → Wallet ghi có. Nếu ví từ chối ghi có sau khi ngân hàng đã trừ tiền → hoàn tiền qua BPS |
 | `provider_reference` | Lưu ở `transactions.bank_reference` (mã thanh toán) và `linked_bank_accounts.link_reference` (mã liên kết) |
 | Giao tiếp giữa service | REST đồng bộ, endpoint nội bộ `/internal/**` bảo vệ bằng `X-Internal-Token`, không đi qua gateway. RabbitMQ chưa dùng trong V1 |
-| OTP (Update 9/12/2026) | Auth Service sở hữu `otp_challenges` (auth_db): purpose `TRANSFER_CONFIRMATION`/`DEPOSIT_CONFIRMATION`/`EMAIL_VERIFICATION`, reference `TRANSACTION`/`ACCOUNT`, trạng thái `AVAILABLE → USED/EXPIRED/INVALIDATED`, chỉ lưu SHA-256(pepper, otp_id, code). 6 số; 5 phút (giao dịch) / 15 phút (email); tối đa 5 lần sai; dùng một lần; gửi mã mới vô hiệu hoá mã cũ. Redis chỉ giữ cooldown 60s, tối đa 4 lần gửi/đối tượng và 20 lần gửi/tài khoản/giờ. Payment gọi `/internal/otp-challenges` để tạo/xác thực |
-| Đổi email (UC10) | Đổi ngay: email mới → `email_verified=false`, OTP `EMAIL_VERIFICATION` gửi tới email mới; OTP giao dịch sau đó gửi tới email mới. Mã đã gửi tới email cũ không còn dùng được |
+| OTP (Update 9/12/2026) | Auth Service sở hữu `otp_challenges` (auth_db): purpose `TRANSFER_CONFIRMATION`/`DEPOSIT_CONFIRMATION`/`EMAIL_VERIFICATION`, reference `TRANSACTION`/`ACCOUNT`, trạng thái `AVAILABLE → USED/EXPIRED/INVALIDATED`, chỉ lưu SHA-256(pepper, otp_id, code). 6 số; 5 phút (giao dịch) / 15 phút (email); dùng một lần. **Một challenge cho mỗi đối tượng**: gửi lại chỉ thay `code_hash`, `expires_at`, tăng `resend_count` và **giữ `attempt_count`** (tối đa 5 lần sai cho cả giao dịch). Cooldown 60s và tối đa 3 lần gửi lại tính từ `last_sent_at`/`resend_count` trong DB; Redis chỉ giữ giới hạn 20 OTP/tài khoản/giờ. OTP email sai 5 lần → khoá 15 phút (`locked_until`). Email được gửi trước khi commit; gửi lỗi → rollback, trả 503 `OTP_DELIVERY_FAILED` |
+| Đổi email (UC10) | Đổi ngay: email mới → `email_verified=false`, `accounts.email_version++`, **mọi OTP còn hiệu lực bị `INVALIDATED`** (cả OTP giao dịch). Mỗi OTP mang `email_version`; tạo/xác thực OTP và đổi email đều khoá dòng Account nên không thể chen ngang. Giao dịch đang chờ phải bấm "Gửi lại mã" để nhận OTP ở email mới (số lần sai được giữ nguyên) |
+| Idempotency | Client → Payment: bảng `idempotency_records` (payment_db), unique `(account_id, idempotency_key)`, lưu `request_hash` (số tiền chuẩn hoá) → cùng key khác nội dung trả 409; `IN_PROGRESS` quá 60s được tiếp quản; lỗi kiểm tra thì xoá record để thử lại bằng key cũ. Payment → Auth: `transactions.otp_request_key` + bảng `idempotency_records` (auth_db, unique `(caller_service, idempotency_key)`) lưu câu trả lời nên thử lại không gửi email lần hai. Gửi lại OTP là request mới với key mới. Auth không phản hồi → giao dịch vẫn `PENDING_OTP` (chưa có OTP), thử lại bằng key cũ hoặc bấm "Gửi lại mã"; Auth từ chối hẳn (vd. vượt 20 OTP/giờ) → giao dịch `FAILED` (`OTP_UNAVAILABLE`). Bản ghi hết hạn sau 24h |
 | Thông báo | Bảng `notifications` trong auth_db: đổi thông tin, nhắc xác thực email (nhấn → mở form OTP), xác thực thành công |
 | Hạn mức | Chuyển: 1.000 ₫ – 50 triệu/giao dịch, 200 triệu/ngày; Nạp: 10.000 ₫ – 100 triệu; phí chuyển 0 ₫ (cấu hình được) |
 | Trạng thái Transaction | `PENDING_OTP → OTP_VERIFIED → (PENDING_STEP_UP →) PROCESSING → COMPLETED/FAILED`, hoặc `CANCELLED`/`EXPIRED` (15 phút) |
@@ -116,13 +117,13 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | POST | `/api/auth/register`, `/api/auth/login` | Đăng ký / đăng nhập |
 | GET/PUT | `/api/auth/me` · POST `/api/auth/me/password` | UC06 |
 | PUT | `/api/auth/me` (fullName, dob, phoneNumber, email) | UC10 |
-| POST | `/api/auth/verify-email/otp` · `/api/auth/verify-email` | UC11 (gửi OTP / xác thực) |
+| GET/POST | `/api/auth/verify-email/otp` (POST nhận `Idempotency-Key`) · POST `/api/auth/verify-email` | UC11 (trạng thái / gửi OTP / xác thực) |
 | GET | `/api/notifications` · POST `/api/notifications/{id}/read` · `/read-all` | Thông báo |
 | GET | `/api/wallets/me` · `/api/wallets/me/reconciliation` | UC03 |
 | GET | `/api/transfers/recipient?walletNumber=` | UC01 xác minh người nhận |
 | POST | `/api/transfers` (header `Idempotency-Key`) | UC01 |
 | POST | `/api/deposits` (header `Idempotency-Key`) | UC07 |
-| POST | `/api/transactions/{id}/otp/verify` · `/otp/resend` | UC02 |
+| POST | `/api/transactions/{id}/otp/verify` · `/otp/resend` (header `Idempotency-Key`, mỗi lần bấm một key) | UC02 |
 | POST | `/api/transactions/{id}/step-up` · `/cancel` | Xác thực bổ sung / huỷ |
 | GET | `/api/transactions?page=&size=&type=` · `/api/transactions/{id}` | UC04 / UC05 |
 | GET | `/api/banks` · `/api/bank-accounts` | UC08 |

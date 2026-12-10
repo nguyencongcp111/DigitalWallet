@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +24,16 @@ public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, UUID
                                       @Param("referenceType") OtpChallenge.ReferenceType referenceType,
                                       @Param("referenceId") String referenceId);
 
+    @Query("""
+        select c from OtpChallenge c
+        where c.accountId = :accountId and c.purpose = :purpose
+          and c.referenceType = :referenceType and c.referenceId = :referenceId
+        order by c.createdAt desc limit 1""")
+    Optional<OtpChallenge> findLatest(@Param("accountId") UUID accountId,
+                                      @Param("purpose") OtpChallenge.Purpose purpose,
+                                      @Param("referenceType") OtpChallenge.ReferenceType referenceType,
+                                      @Param("referenceId") String referenceId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         select c from OtpChallenge c
@@ -31,4 +42,13 @@ public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, UUID
     List<OtpChallenge> lockAvailable(@Param("purpose") OtpChallenge.Purpose purpose,
                                      @Param("referenceType") OtpChallenge.ReferenceType referenceType,
                                      @Param("referenceId") String referenceId);
+
+    /** A2/A4: an email change invalidates every code still usable (email and transaction OTPs). */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+        update OtpChallenge c set c.status = com.digitalwallet.auth.domain.OtpChallenge.Status.INVALIDATED
+        where c.accountId = :accountId
+          and c.status in (com.digitalwallet.auth.domain.OtpChallenge.Status.AVAILABLE,
+                           com.digitalwallet.auth.domain.OtpChallenge.Status.EXPIRED)""")
+    int invalidateAllUsable(@Param("accountId") UUID accountId);
 }

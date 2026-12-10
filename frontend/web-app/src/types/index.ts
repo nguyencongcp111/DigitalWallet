@@ -103,6 +103,16 @@ export interface OtpIssued {
   resendAfterSeconds: number;
 }
 
+/** Current email OTP state (countdown after a reload). */
+export interface OtpStatus {
+  exists: boolean;
+  sentTo?: string | null;
+  expiresAt?: string | null;
+  resendAfterSeconds: number;
+  remainingAttempts: number;
+  lockedUntil?: string | null;
+}
+
 /** UC10 response. */
 export interface ProfileUpdate {
   account: Account;

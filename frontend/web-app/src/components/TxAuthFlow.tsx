@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api } from '../services/api';
 import type { Transaction } from '../types';
-import { money } from '../utils/format';
+import { money, newIdempotencyKey } from '../utils/format';
 import { TxSummary } from './TxSummary';
 import { Alert } from './ui';
 
@@ -16,8 +16,11 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [cooldown, setCooldown] = useState(initial.otp?.resendAfterSeconds ?? 60);
+  // No OTP yet (Auth was unreachable): resend is available at once.
+  const [cooldown, setCooldown] = useState(initial.otp ? initial.otp.resendAfterSeconds : 0);
   const [otpMeta, setOtpMeta] = useState(initial.otp);
+  // A retried click after a network error / 5xx reuses the same key, so no second email is sent.
+  const resendKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -54,10 +57,14 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
     return (
       <div className="card">
         <h2>Xác thực OTP</h2>
-        <p className="muted">
-          Mã OTP đã được gửi tới email <strong>{otpMeta?.sentTo ?? 'của bạn'}</strong>. Mã chỉ dùng cho giao dịch{' '}
-          {tx.type === 'TRANSFER' ? `chuyển ${money(tx.amount)} tới ${tx.receiver?.name}` : `nạp ${money(tx.amount)}`}.
-        </p>
+        {otpMeta ? (
+          <p className="muted">
+            Mã OTP đã được gửi tới email <strong>{otpMeta.sentTo}</strong>. Mã chỉ dùng cho giao dịch{' '}
+            {tx.type === 'TRANSFER' ? `chuyển ${money(tx.amount)} tới ${tx.receiver?.name}` : `nạp ${money(tx.amount)}`}.
+          </p>
+        ) : (
+          <Alert tone="info">Giao dịch đã được tạo nhưng chưa gửi được mã OTP. Vui lòng bấm “Gửi lại mã”.</Alert>
+        )}
         <form onSubmit={(e) => { e.preventDefault(); void run(() => api.verifyOtp(tx.transactionId, otp)); }}>
           <input
             className="otp-input"
@@ -80,12 +87,15 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
               disabled={cooldown > 0 || busy}
               onClick={async () => {
                 setError(null);
+                resendKey.current ??= newIdempotencyKey();
                 try {
-                  const r = await api.resendOtp(tx.transactionId);
+                  const r = await api.resendOtp(tx.transactionId, resendKey.current);
+                  resendKey.current = null;
                   setOtpMeta(r.otp);
                   setCooldown(r.otp?.resendAfterSeconds ?? 60);
-                  setInfo('Đã gửi lại mã OTP.');
+                  setInfo(`Đã gửi mã OTP mới tới ${r.otp?.sentTo ?? 'email của bạn'}. Mã cũ không còn hiệu lực.`);
                 } catch (e) {
+                  if (!(e instanceof ApiError) || (e.status !== 0 && e.status < 500)) resendKey.current = null;
                   setError(e instanceof Error ? e.message : 'Không gửi lại được OTP');
                 }
               }}

@@ -118,18 +118,21 @@ public class AuthService {
         AccountDto updated;
         try {
             updated = tx.execute(s -> {
-                Account a = find(accountId);
+                Account a = accounts.lockById(accountId)   // serialized with OTP issue / verify (A2)
+                        .orElseThrow(() -> ApiException.notFound("ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản"));
                 if (email != null && !email.isBlank()) {
                     String normalized = normalizeEmail(email);
                     if (!normalized.equals(a.getEmail()) && accounts.existsByEmail(normalized)) {
                         throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
                     }
-                    changed[0] = a.changeEmail(normalized);   // new email -> "chưa xác thực"
+                    changed[0] = a.changeEmail(normalized);   // "chưa xác thực" + email_version++
                 }
                 a.updateProfile(fullName.trim(), dob, phone);
                 accounts.flush();
+                if (changed[0]) otp.invalidateAll(accountId);  // A2/A4: codes sent to the old email stop working
                 notifications.notify(accountId, "PROFILE_UPDATED", "Thay đổi thông tin thành công",
-                        changed[0] ? "Thông tin tài khoản đã được cập nhật. Email mới cần được xác thực."
+                        changed[0] ? "Thông tin tài khoản đã được cập nhật. Email mới cần được xác thực. "
+                                + "Các giao dịch đang chờ OTP cần bấm \"Gửi lại mã\" để nhận OTP qua email mới."
                                 : "Thông tin tài khoản của bạn đã được cập nhật.", null);
                 if (changed[0]) {
                     notifications.notify(accountId, "EMAIL_VERIFICATION_REQUIRED", "Xác thực email mới",
@@ -155,27 +158,49 @@ public class AuthService {
     }
 
     // ------------------------------------------------------------------ UC11 (+UC12/UC13): verify email
-    public OtpChallengeService.Issued requestEmailOtp(UUID accountId) {
+    /** UC12 for the email. {@code idempotencyKey} (optional) makes a retried click safe. */
+    public OtpChallengeService.Issued requestEmailOtp(UUID accountId, String idempotencyKey) {
         Account a = tx.execute(s -> find(accountId));
         if (a.isEmailVerified()) throw ApiException.business("ALREADY_VERIFIED", "Email đã được xác thực");
-        return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null);
+        return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null,
+                idempotencyKey == null ? OtpChallengeService.Caller.NONE
+                        : new OtpChallengeService.Caller("web-app", accountId + ":" + idempotencyKey));
     }
 
-    /** Not transactional on purpose: a wrong code must still commit the attempt counter. */
+    /** State of the email OTP so the page can show the right countdown after a reload. */
+    @Transactional(readOnly = true)
+    public OtpChallengeService.Status emailOtpStatus(UUID accountId) {
+        Account a = find(accountId);
+        return otp.status(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(),
+                a.getEmailVersion());
+    }
+
+    private record EmailVerification(OtpChallengeService.Verification result, AccountDto account) {}
+
+    /**
+     * One transaction under the account lock (A2): check the code, its email version and mark the email
+     * verified together. A wrong code is returned (not thrown) so its attempt counter commits.
+     */
     public AccountDto verifyEmail(UUID accountId, String code) {
-        Account current = tx.execute(s -> find(accountId));
-        if (current.isEmailVerified()) return AccountDto.of(current);
-        OtpChallengeService.Verification v = otp.verify(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT,
-                accountId.toString(), code, current.getEmail());
-        throwIfNotOk(v);
-        return tx.execute(s -> {
-            Account a = find(accountId);
-            a.markEmailVerified();
-            notifications.resolveAction(accountId, NotificationService.ACTION_VERIFY_EMAIL);
-            notifications.notify(accountId, "EMAIL_VERIFIED", "Xác thực email thành công",
-                    "Email " + a.getEmail() + " đã được xác thực.", null);
-            return AccountDto.of(a);
+        EmailVerification r = tx.execute(s -> {
+            Account a = accounts.lockById(accountId)
+                    .orElseThrow(() -> ApiException.notFound("ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản"));
+            if (a.isEmailVerified()) {
+                return new EmailVerification(new OtpChallengeService.Verification(OtpChallengeService.Result.OK, 0),
+                        AccountDto.of(a));
+            }
+            OtpChallengeService.Verification v = otp.verify(accountId, Purpose.EMAIL_VERIFICATION,
+                    ReferenceType.ACCOUNT, accountId.toString(), code);
+            if (v.result() == OtpChallengeService.Result.OK) {
+                a.markEmailVerified();
+                notifications.resolveAction(accountId, NotificationService.ACTION_VERIFY_EMAIL);
+                notifications.notify(accountId, "EMAIL_VERIFIED", "Xác thực email thành công",
+                        "Email " + a.getEmail() + " đã được xác thực.", null);
+            }
+            return new EmailVerification(v, AccountDto.of(a));
         });
+        throwIfNotOk(r.result());
+        return r.account();
     }
 
     /** Maps a UC13 result to the API error the user sees. */
@@ -186,7 +211,7 @@ public class AuthService {
                     "Mã OTP không đúng. Bạn còn " + v.remainingAttempts() + " lần thử");
             case EXPIRED -> throw ApiException.business("OTP_EXPIRED", "Mã OTP đã hết hạn, vui lòng gửi lại mã");
             case ATTEMPTS_EXCEEDED -> throw ApiException.business("OTP_ATTEMPTS_EXCEEDED",
-                    "Nhập sai OTP quá số lần cho phép, vui lòng gửi lại mã");
+                    "Nhập sai OTP quá số lần cho phép, vui lòng thử lại sau ít phút");
             case ALREADY_USED -> throw ApiException.business("OTP_ALREADY_USED", "Mã OTP đã được sử dụng");
             case NOT_FOUND -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng yêu cầu gửi OTP");
         }
@@ -194,10 +219,15 @@ public class AuthService {
 
     private OtpChallengeService.Issued sendEmailOtpQuietly(UUID accountId) {
         try {
-            return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null);
+            return otp.issue(accountId, Purpose.EMAIL_VERIFICATION, ReferenceType.ACCOUNT, accountId.toString(), null,
+                    OtpChallengeService.Caller.NONE);
         } catch (ApiException e) {
-            // e.g. rate limit: the user can request a new code from the notification.
+            // e.g. rate limit / mail down: the user can request a new code from the notification.
             log.info("Email OTP not sent for {}: {}", accountId, e.getCode());
+            return null;
+        } catch (RuntimeException e) {
+            // The account / profile change is already committed: never turn it into a 500 (review nit).
+            log.warn("Email OTP not sent for {}", accountId, e);
             return null;
         }
     }

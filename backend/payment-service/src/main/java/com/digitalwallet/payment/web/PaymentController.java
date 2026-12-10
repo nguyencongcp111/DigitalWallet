@@ -76,8 +76,10 @@ public class PaymentController {
     }
 
     @PostMapping("/transactions/{id}/otp/resend")
-    public TransactionView resendOtp(@RequestHeader("X-Account-Id") UUID me, @PathVariable UUID id) {
-        return flow.resendOtp(me, id);
+    public TransactionView resendOtp(@RequestHeader("X-Account-Id") UUID me, @PathVariable UUID id,
+                                     @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        if (key != null) requireKey(key);
+        return flow.resendOtp(me, id, key);
     }
 
     @PostMapping("/transactions/{id}/step-up")

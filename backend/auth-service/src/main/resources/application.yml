@@ -41,8 +41,10 @@ app:
     email-ttl-seconds: 900              # email verification
     max-attempts: 5
     resend-cooldown-seconds: 60
-    max-sends-per-reference: 4          # first send + 3 resends per business object
+    max-resends: 3                      # per challenge (first send + 3 resends)
     max-sends-per-account-per-hour: 20
+    email-lock-minutes: 15              # email verification: wait after 5 wrong codes / used-up resends
+    idempotency-ttl-hours: 24
 
 management:
   endpoints:

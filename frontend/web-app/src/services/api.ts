@@ -1,5 +1,5 @@
 import type {
-  Account, Bank, LinkedBankAccount, NotificationList, OtpIssued, Page, ProfileUpdate, Recipient, TokenResponse,
+  Account, Bank, LinkedBankAccount, NotificationList, OtpIssued, OtpStatus, Page, ProfileUpdate, Recipient, TokenResponse,
   Transaction, Wallet,
 } from '../types';
 
@@ -64,7 +64,8 @@ export const api = {
     request<ProfileUpdate>('PUT', '/auth/me', b),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<{ message: string }>('POST', '/auth/me/password', { currentPassword, newPassword }),
-  requestEmailOtp: () => request<OtpIssued>('POST', '/auth/verify-email/otp'),
+  requestEmailOtp: (key: string) => request<OtpIssued>('POST', '/auth/verify-email/otp', undefined, { 'Idempotency-Key': key }),
+  emailOtpStatus: () => request<OtpStatus>('GET', '/auth/verify-email/otp'),
   verifyEmail: (code: string) => request<Account>('POST', '/auth/verify-email', { code }),
 
   notifications: (limit = 20) => request<NotificationList>('GET', `/notifications?limit=${limit}`),
@@ -80,7 +81,8 @@ export const api = {
   createDeposit: (key: string, b: { linkedBankAccountId: string; amount: number; description?: string }) =>
     request<Transaction>('POST', '/deposits', b, { 'Idempotency-Key': key }),
   verifyOtp: (id: string, otp: string) => request<Transaction>('POST', `/transactions/${id}/otp/verify`, { otp }),
-  resendOtp: (id: string) => request<Transaction>('POST', `/transactions/${id}/otp/resend`),
+  resendOtp: (id: string, key: string) =>
+    request<Transaction>('POST', `/transactions/${id}/otp/resend`, undefined, { 'Idempotency-Key': key }),
   stepUp: (id: string, confirmed: boolean) =>
     request<Transaction>('POST', `/transactions/${id}/step-up`, { method: 'SIMULATED_FACE', confirmed }),
   cancel: (id: string) => request<Transaction>('POST', `/transactions/${id}/cancel`),

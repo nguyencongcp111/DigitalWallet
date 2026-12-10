@@ -1,6 +1,5 @@
 package com.digitalwallet.auth.common;
 
-import jakarta.persistence.Table;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 import java.lang.annotation.*;

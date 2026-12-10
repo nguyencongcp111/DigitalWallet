@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { api } from '../services/api';
+import { ApiError, api } from '../services/api';
 import { notifyNotificationsChanged } from '../utils/events';
+import { newIdempotencyKey } from '../utils/format';
 
 /** UC11 — verify email: request an OTP (UC12) and enter it (UC13). */
 export function VerifyEmailPage() {
@@ -12,6 +13,17 @@ export function VerifyEmailPage() {
   const [cooldown, setCooldown] = useState(0);
   const [msg, setMsg] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const sendKey = useRef<string | null>(null);
+
+  // Start from the server's cooldown: an OTP may have just been sent by registration / an email change.
+  useEffect(() => {
+    if (!account || account.emailVerified) return;
+    api.emailOtpStatus().then((s) => {
+      setCooldown(s.resendAfterSeconds);
+      if (s.lockedUntil) setMsg({ tone: 'error', text: 'Bạn đã nhập sai quá số lần, vui lòng thử lại sau ít phút.' });
+      else if (s.exists && s.sentTo) setMsg({ tone: 'info', text: `Mã OTP đã được gửi tới ${s.sentTo}.` });
+    }).catch(() => { /* the form still works */ });
+  }, [account?.email, account?.emailVerified]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -39,11 +51,15 @@ export function VerifyEmailPage() {
 
   const send = async () => {
     setMsg(null);
+    sendKey.current ??= newIdempotencyKey();
     try {
-      const r = await api.requestEmailOtp();
+      const r = await api.requestEmailOtp(sendKey.current);
+      sendKey.current = null;
       setCooldown(r.resendAfterSeconds);
-      setMsg({ tone: 'info', text: `Đã gửi mã OTP tới ${r.sentTo}.` });
+      setMsg({ tone: 'info', text: `Đã gửi mã OTP mới tới ${r.sentTo}. Mã cũ không còn hiệu lực.` });
     } catch (e) {
+      // keep the key after a network error / 5xx so the retry cannot send a second email
+      if (!(e instanceof ApiError) || (e.status !== 0 && e.status < 500)) sendKey.current = null;
       setMsg({ tone: 'error', text: (e as Error).message });
     }
   };

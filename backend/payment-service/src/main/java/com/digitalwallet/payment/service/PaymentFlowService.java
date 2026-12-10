@@ -18,12 +18,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -46,10 +44,12 @@ public class PaymentFlowService {
     private final TransactionExecutor executor;
     private final TransactionViews views;
     private final PaymentProperties props;
+    private final IdempotencyService idempotency;
 
     public PaymentFlowService(TransactionRepository txs, LinkedBankAccountRepository banks, TxStore store,
                               WalletClient wallets, AuthClient auth, RiskService risk,
-                              TransactionExecutor executor, TransactionViews views, PaymentProperties props) {
+                              TransactionExecutor executor, TransactionViews views, PaymentProperties props,
+                              IdempotencyService idempotency) {
         this.txs = txs;
         this.banks = banks;
         this.store = store;
@@ -59,6 +59,7 @@ public class PaymentFlowService {
         this.executor = executor;
         this.views = views;
         this.props = props;
+        this.idempotency = idempotency;
     }
 
     // ---------------------------------------------------------------- UC01: recipient lookup
@@ -72,9 +73,21 @@ public class PaymentFlowService {
     public TransactionView createTransfer(UUID accountId, String receiverWalletNumber, BigDecimal amount,
                                           String description, String idempotencyKey) {
         String desc = normalizeDescription(description);
-        Transaction existing = idempotent(accountId, idempotencyKey, TransactionType.TRANSFER, amount, receiverWalletNumber);
-        if (existing != null) return views.of(existing, accountId);
+        IdempotencyService.Claim claim = idempotency.claim(accountId, idempotencyKey, IdempotencyService.requestHash(
+                "TRANSFER", canonical(amount), String.valueOf(receiverWalletNumber), desc == null ? "" : desc));
+        if (claim.isReplay()) return resume(accountId, claim.existingTransactionId());
+        Transaction tx;
+        try {
+            tx = idempotency.complete(claim, buildTransfer(accountId, receiverWalletNumber, amount, desc, idempotencyKey));
+        } catch (RuntimeException e) {
+            idempotency.release(claim);   // validation / remote errors: the same key may be retried
+            throw e;
+        }
+        return deliverFirstOtp(tx, accountId);
+    }
 
+    private Transaction buildTransfer(UUID accountId, String receiverWalletNumber, BigDecimal amount, String desc,
+                                      String idempotencyKey) {
         PaymentProperties.Limits l = props.limits();
         requireWholeVnd(amount);
         if (amount.compareTo(l.transferMin()) < 0 || amount.compareTo(l.transferMax()) > 0) {
@@ -104,21 +117,30 @@ public class PaymentFlowService {
 
         AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
         String receiverName = remote(() -> auth.account(receiver.accountId())).fullName().toUpperCase(Locale.ROOT);
-        Transaction tx = Transaction.transfer(accountId, sender.walletId(), sender.walletNumber(),
+        return Transaction.transfer(accountId, sender.walletId(), sender.walletNumber(),
                 me.fullName().toUpperCase(Locale.ROOT), receiver.walletId(), receiver.walletNumber(), receiverName,
                 amount, fee, desc, idempotencyKey);
-        Transaction saved = saveNew(tx, accountId, idempotencyKey);
-        if (!saved.getId().equals(tx.getId())) return views.of(saved, accountId);
-        return views.of(tx, accountId).withOtp(issueOtp(tx));
     }
 
     // ---------------------------------------------------------------- UC07: create deposit
     public TransactionView createDeposit(UUID accountId, UUID linkedBankAccountId, BigDecimal amount,
                                          String description, String idempotencyKey) {
         String desc = normalizeDescription(description);
-        Transaction existing = idempotent(accountId, idempotencyKey, TransactionType.DEPOSIT, amount, null);
-        if (existing != null) return views.of(existing, accountId);
+        IdempotencyService.Claim claim = idempotency.claim(accountId, idempotencyKey, IdempotencyService.requestHash(
+                "DEPOSIT", canonical(amount), String.valueOf(linkedBankAccountId), desc == null ? "" : desc));
+        if (claim.isReplay()) return resume(accountId, claim.existingTransactionId());
+        Transaction tx;
+        try {
+            tx = idempotency.complete(claim, buildDeposit(accountId, linkedBankAccountId, amount, desc, idempotencyKey));
+        } catch (RuntimeException e) {
+            idempotency.release(claim);
+            throw e;
+        }
+        return deliverFirstOtp(tx, accountId);
+    }
 
+    private Transaction buildDeposit(UUID accountId, UUID linkedBankAccountId, BigDecimal amount, String desc,
+                                     String idempotencyKey) {
         PaymentProperties.Limits l = props.limits();
         requireWholeVnd(amount);
         if (amount.compareTo(l.depositMin()) < 0 || amount.compareTo(l.depositMax()) > 0) {
@@ -133,22 +155,22 @@ public class PaymentFlowService {
         if (!wallet.active()) throw ApiException.business("RECEIVER_WALLET_INACTIVE", "Ví của bạn đang bị khóa");
 
         AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
-        Transaction tx = Transaction.deposit(accountId, bank, wallet.walletId(), wallet.walletNumber(),
+        return Transaction.deposit(accountId, bank, wallet.walletId(), wallet.walletNumber(),
                 me.fullName().toUpperCase(Locale.ROOT), amount, desc == null ? "Nạp tiền vào ví" : desc, idempotencyKey);
-        Transaction saved = saveNew(tx, accountId, idempotencyKey);
-        if (!saved.getId().equals(tx.getId())) return views.of(saved, accountId);
-        return views.of(tx, accountId).withOtp(issueOtp(tx));
     }
 
     // ---------------------------------------------------------------- UC02: OTP
     /** UC12 for a transaction: Auth Service enforces cooldown / resend limits and invalidates the old code. */
-    public TransactionView resendOtp(UUID accountId, UUID txId) {
+    /** A user-initiated resend is a new request with its own key; a retried click reuses that key (A3). */
+    public TransactionView resendOtp(UUID accountId, UUID txId, String clientKey) {
         Transaction tx = owned(accountId, txId);
         if (tx.getStatus() != TransactionStatus.PENDING_OTP) {
             throw ApiException.business("INVALID_STATE", "Giao dịch không ở trạng thái chờ OTP");
         }
         expireIfNeeded(tx);
-        return views.of(tx, accountId).withOtp(issueOtp(tx));
+        String key = "resend:" + txId + ":" + (clientKey == null ? UUID.randomUUID() : clientKey);
+        TransactionView.Otp otp = remote(() -> issueOtp(tx, key));
+        return views.of(store.get(txId), accountId).withOtp(otp);
     }
 
     /** UC13 for a transaction: Auth Service checks the challenge (purpose, account, expiry, attempts) and marks it USED. */
@@ -260,41 +282,52 @@ public class PaymentFlowService {
         }
     }
 
-    private Transaction idempotent(UUID accountId, String key, TransactionType type, BigDecimal amount,
-                                   String receiverWalletNumber) {
-        return txs.findByIdempotencyKey(key).map(t -> {
-            boolean same = t.getInitiatorAccountId().equals(accountId) && t.getType() == type
-                    && t.getAmount().compareTo(amount) == 0
-                    && (receiverWalletNumber == null || Objects.equals(t.getReceiverWalletNumber(), receiverWalletNumber));
-            if (!same) {
-                throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED",
-                        "Idempotency-Key đã được dùng cho một yêu cầu khác");
-            }
-            return t;
-        }).orElse(null);
+
+    /** Replay of a create request: return the same transaction and finish sending its first OTP if needed. */
+    private TransactionView resume(UUID accountId, UUID txId) {
+        Transaction tx = owned(accountId, txId);
+        if (tx.getStatus() == TransactionStatus.PENDING_OTP && !tx.isExpired(props.transactionExpiryMinutes())) {
+            return deliverFirstOtp(tx, accountId);   // same Auth key: Auth replays, no second email
+        }
+        return views.of(tx, accountId);
     }
 
-    private Transaction saveNew(Transaction tx, UUID accountId, String key) {
+    /**
+     * First OTP of a new transaction (review A3). Timeout / Auth down: the transaction stays PENDING_OTP without an
+     * OTP; the client retries with the same Idempotency-Key or presses "Gửi lại mã". A definite refusal from Auth
+     * (rate limit, inactive account…) fails the transaction so nothing is left hanging.
+     */
+    private TransactionView deliverFirstOtp(Transaction tx, UUID accountId) {
         try {
-            return txs.saveAndFlush(tx);
-        } catch (DataIntegrityViolationException e) {
-            // Concurrent duplicate request with the same idempotency key.
-            Transaction other = txs.findByIdempotencyKey(key).orElseThrow(() -> e);
-            if (!other.getInitiatorAccountId().equals(accountId)) {
-                throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED",
-                        "Idempotency-Key đã được dùng cho một yêu cầu khác");
-            }
-            return other;
+            TransactionView.Otp otp = issueOtp(tx, "create:" + tx.getOtpRequestKey());
+            return views.of(store.get(tx.getId()), accountId).withOtp(otp);
+        } catch (RemoteUnavailableException e) {
+            log.warn("First OTP for tx {} not delivered yet: {}", tx.getId(), e.getMessage());
+            return views.of(store.get(tx.getId()), accountId);
+        } catch (RemoteBusinessException e) {
+            if ("REQUEST_IN_PROGRESS".equals(e.getCode())) return views.of(store.get(tx.getId()), accountId);
+            store.withLock(tx.getId(), t -> {
+                if (t.getStatus() == TransactionStatus.PENDING_OTP) t.fail("OTP_UNAVAILABLE", e.getMessage());
+                return null;
+            });
+            throw new ApiException(HttpStatus.valueOf(e.getStatus()), e.getCode(), e.getMessage());
         }
     }
 
-    /** UC12: ask Auth Service to create an OTPChallenge bound to this transaction and email it. */
-    private TransactionView.Otp issueOtp(Transaction tx) {
+    /** UC12: ask Auth Service to create (or resend) the OTPChallenge bound to this transaction. */
+    private TransactionView.Otp issueOtp(Transaction tx, String idempotencyKey) {
         String summary = tx.getType() == TransactionType.TRANSFER
                 ? "chuyển " + vnd(tx.getAmount()) + " tới " + tx.getReceiverName() + " (ví " + tx.getReceiverWalletNumber() + ")"
                 : "nạp " + vnd(tx.getAmount()) + " vào ví " + tx.getReceiverWalletNumber();
-        AuthClient.OtpIssued o = remote(() -> auth.issueOtp(tx.getInitiatorAccountId(), otpPurpose(tx), tx.getId(), summary));
+        AuthClient.OtpIssued o = auth.issueOtp(tx.getInitiatorAccountId(), otpPurpose(tx), tx.getId(), summary, idempotencyKey);
+        if (tx.getOtpSentAt() == null) {
+            store.withLock(tx.getId(), t -> { t.markOtpSent(); return null; });
+        }
         return new TransactionView.Otp(o.sentTo(), o.expiresAt(), o.resendAfterSeconds());
+    }
+
+    static String canonical(BigDecimal amount) {
+        return amount == null ? "" : amount.stripTrailingZeros().toPlainString();
     }
 
     private static String otpPurpose(Transaction tx) {

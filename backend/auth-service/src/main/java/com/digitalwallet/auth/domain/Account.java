@@ -27,6 +27,9 @@ public class Account {
     private Status status = Status.ACTIVE;
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
+    /** Incremented on every email change; OTPs issued for an older version are no longer valid. */
+    @Column(name = "email_version", nullable = false)
+    private int emailVersion;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
     @Column(name = "updated_at", nullable = false)
@@ -55,6 +58,7 @@ public class Account {
         if (newEmail.equals(this.email)) return false;
         this.email = newEmail;
         this.emailVerified = false;
+        this.emailVersion++;
         this.updatedAt = Instant.now();
         return true;
     }
@@ -70,6 +74,7 @@ public class Account {
     public String getPasswordHash() { return passwordHash; }
     public Status getStatus() { return status; }
     public boolean isEmailVerified() { return emailVerified; }
+    public int getEmailVersion() { return emailVersion; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

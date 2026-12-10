@@ -42,8 +42,13 @@ public class Transaction {
     private String failureCode;
     @Column(name = "failure_reason")
     private String failureReason;
-    @Column(name = "idempotency_key", nullable = false, unique = true)
+    @Column(name = "idempotency_key", nullable = false)
     private String idempotencyKey;
+    /** Idempotency-Key used for Payment -> Auth when issuing the first OTP (review A3). */
+    @Column(name = "otp_request_key", nullable = false)
+    private UUID otpRequestKey = UUID.randomUUID();
+    @Column(name = "otp_sent_at")
+    private Instant otpSentAt;
     @Column(name = "evaluation_status")
     private String evaluationStatus;
     @Column(name = "risk_score", precision = 5, scale = 4)
@@ -178,6 +183,9 @@ public class Transaction {
     public String getFailureCode() { return failureCode; }
     public String getFailureReason() { return failureReason; }
     public String getIdempotencyKey() { return idempotencyKey; }
+    public UUID getOtpRequestKey() { return otpRequestKey; }
+    public Instant getOtpSentAt() { return otpSentAt; }
+    public void markOtpSent() { if (otpSentAt == null) otpSentAt = Instant.now(); }
     public String getEvaluationStatus() { return evaluationStatus; }
     public BigDecimal getRiskScore() { return riskScore; }
     public String getRiskLevel() { return riskLevel; }

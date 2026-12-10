@@ -4,7 +4,7 @@ import { Alert, Field, Row } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
 import { notifyNotificationsChanged } from '../utils/events';
-import { date, dateTime } from '../utils/format';
+import { DOB_MIN, date, dateTime, dobError, dobMax } from '../utils/format';
 
 type Msg = { tone: 'error' | 'success' | 'info'; text: string; verifyLink?: boolean };
 
@@ -29,7 +29,8 @@ export function ProfilePage() {
     if (!f.fullName.trim()) e.fullName = 'Họ và tên không được để trống';
     if (f.phoneNumber && !/^[0-9+]{9,15}$/.test(f.phoneNumber)) e.phoneNumber = 'Số điện thoại gồm 9–15 chữ số';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = 'Email không hợp lệ';
-    if (f.dob && new Date(f.dob) >= new Date()) e.dob = 'Ngày sinh phải ở trong quá khứ';
+    const dobMsg = dobError(f.dob);
+    if (dobMsg) e.dob = dobMsg;
     setFieldErr(e);
     return Object.keys(e).length === 0;
   };
@@ -107,7 +108,7 @@ export function ProfilePage() {
             </Field>
             <div className="grid-2">
               <Field label="Ngày sinh" hint={fieldErr.dob && <span className="field-error">{fieldErr.dob}</span>}>
-                <input type="date" value={f.dob} onChange={(e) => setF({ ...f, dob: e.target.value })} aria-invalid={!!fieldErr.dob} />
+                <input type="date" value={f.dob} min={DOB_MIN} max={dobMax()} onChange={(e) => setF({ ...f, dob: e.target.value })} aria-invalid={!!fieldErr.dob} />
               </Field>
               <Field label="Số điện thoại" hint={fieldErr.phoneNumber && <span className="field-error">{fieldErr.phoneNumber}</span>}>
                 <input value={f.phoneNumber} onChange={(e) => setF({ ...f, phoneNumber: e.target.value })} aria-invalid={!!fieldErr.phoneNumber} />

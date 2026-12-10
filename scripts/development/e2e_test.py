@@ -72,6 +72,20 @@ def mail_code(query, pattern=r"\b(\d{6})\b", timeout=20):
     raise RuntimeError("no email for " + query)
 
 
+def mail_count(query):
+    _, res = call("GET", "/api/v1/search?query=" + urllib.request.quote(query), base=MAILPIT)
+    return len((res or {}).get("messages") or [])
+
+
+def wait_mail_count(query, n, timeout=20):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if mail_count(query) >= n:
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def register(name):
     email = f"e2e.{uuid.uuid4().hex[:10]}@example.test"
     s, r = call("POST", "/api/auth/register", {
@@ -175,6 +189,9 @@ def main():
     print("== UC10 Edit account information")
     s, r = call("PUT", "/api/auth/me", {"fullName": "", "email": b["email"]}, token=b["token"])
     check(s == 400, "invalid fields rejected")
+    for dob, ok in (("1929-12-31", False), ("1930-01-01", True), ("2999-01-01", False)):
+        s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "dob": dob, "email": b["email"]}, token=b["token"])
+        check((s == 200) == ok, f"date of birth {dob} {'accepted' if ok else 'rejected'} (1930 .. today)")
     s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "email": a["email"]}, token=b["token"])
     check(s == 409 and r["code"] == "EMAIL_EXISTS", "email already used by another account -> 409")
     s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "phoneNumber": "0912345678",
@@ -238,12 +255,44 @@ def main():
     s, r = call("POST", f"/api/transactions/{t_ab}/otp/verify", {"otp": "123456"}, token=a["token"])
     check(s == 422 and r["code"] == "INVALID_STATE", "a used transaction cannot be confirmed again")
 
-    print("== Transaction OTP resend invalidates the previous code (UC12)")
-    s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 2000}, token=a["token"],
-                 headers={"Idempotency-Key": str(uuid.uuid4())})
-    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/resend", token=a["token"])
+    print("== Idempotency-Key (Client -> Payment, Payment -> Auth)")
+    key = str(uuid.uuid4())
+    body = {"receiverWalletNumber": wallet_b, "amount": 3000}
+    s1, t1 = call("POST", "/api/transfers", body, token=a["token"], headers={"Idempotency-Key": key})
+    s2, t2 = call("POST", "/api/transfers", {**body, "amount": 3000.00}, token=a["token"], headers={"Idempotency-Key": key})
+    check(s1 == 201 and s2 == 201 and t1["transactionId"] == t2["transactionId"], "retry with the same key -> same transaction")
+    check(t2.get("otp") and t2["otp"]["sentTo"] == t1["otp"]["sentTo"], "replay returns the OTP info again")
+    time.sleep(2)
+    check(mail_count(t1["transactionId"]) == 1, "replay does not send a second OTP email")
+    s, r = call("POST", "/api/transfers", {**body, "amount": 4000}, token=a["token"], headers={"Idempotency-Key": key})
+    check(s == 409 and r["code"] == "IDEMPOTENCY_KEY_REUSED", "same key, different payload -> 409")
+    s, r = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_a, "amount": 3000}, token=b["token"],
+                headers={"Idempotency-Key": key})
+    check(s == 201 and r["transactionId"] != t1["transactionId"], "keys are scoped per account")
+    call("POST", f"/api/transactions/{r['transactionId']}/cancel", token=b["token"])
+
+    print("== Resend keeps the same challenge and its attempt counter (A1)")
+    tid = t1["transactionId"]
+    s, r = call("POST", f"/api/transactions/{tid}/otp/resend", token=a["token"])
     check(s == 429 and r["code"] == "RESEND_TOO_SOON", "resend blocked during cooldown")
-    call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
+    old_code = mail_code(tid)
+    for _ in range(2):
+        bad = f"{(int(old_code) + 7) % 1000000:06d}"
+        s, r = call("POST", f"/api/transactions/{tid}/otp/verify", {"otp": bad}, token=a["token"])
+    check(r["code"] == "OTP_INVALID" and "3 lần" in r["message"], "2 wrong codes -> 3 attempts left")
+    print("     (waiting 61s for the resend cooldown)")
+    time.sleep(61)
+    rkey = str(uuid.uuid4())
+    s, r1 = call("POST", f"/api/transactions/{tid}/otp/resend", token=a["token"], headers={"Idempotency-Key": rkey})
+    s2, r2 = call("POST", f"/api/transactions/{tid}/otp/resend", token=a["token"], headers={"Idempotency-Key": rkey})
+    check(s == 200 and s2 == 200 and r1["otp"]["expiresAt"] == r2["otp"]["expiresAt"], "retried resend (same key) -> same answer")
+    check(wait_mail_count(tid, 2) and (time.sleep(2) or mail_count(tid) == 2), "retried resend sends only one email")
+    new_code = mail_code(tid)
+    s, r = call("POST", f"/api/transactions/{tid}/otp/verify", {"otp": old_code}, token=a["token"])
+    check(s == 422 and r["code"] == "OTP_INVALID" and "2 lần" in r["message"],
+          "old code no longer valid and attempts were NOT reset by the resend")
+    s, r = call("POST", f"/api/transactions/{tid}/otp/verify", {"otp": new_code}, token=a["token"])
+    check(s == 200 and wait_final(a, tid)["status"] == "COMPLETED", "new code completes the transfer")
 
     print("== OTP attempts limit")
     key = str(uuid.uuid4())
@@ -318,6 +367,27 @@ def main():
             call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
         finally:
             compose("start", "fraud-detection-service")
+
+    print("== Email change invalidates pending transaction OTPs (A2/A4)")
+    s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 5000}, token=a["token"],
+                 headers={"Idempotency-Key": str(uuid.uuid4())})
+    old_code = mail_code(tx["transactionId"])
+    s, me_a = call("GET", "/api/auth/me", token=a["token"])
+    new_a = "changed." + a["email"]
+    s, r = call("PUT", "/api/auth/me", {"fullName": me_a["fullName"], "email": new_a}, token=a["token"])
+    check(s == 200 and r["emailChanged"], "A changes email while a transfer waits for OTP")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": old_code}, token=a["token"])
+    check(s == 422 and r["code"] == "OTP_NOT_FOUND", "code sent to the old email is rejected")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/resend", token=a["token"],
+                headers={"Idempotency-Key": str(uuid.uuid4())})
+    check(s == 200 and r["otp"]["sentTo"].endswith(new_a.split("@")[1]) and r["otp"]["sentTo"].startswith("c"),
+          "resend right away goes to the new email")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify",
+                {"otp": mail_code(tx["transactionId"])}, token=a["token"])
+    check(s == 200 and wait_final(a, tx["transactionId"])["status"] == "COMPLETED", "new code completes the transfer")
+    # the newest mail to the new address is the transaction OTP: pick the email-verification one
+    s, r = call("POST", "/api/auth/verify-email", {"code": mail_code(f'to:"{new_a}" subject:"email"')}, token=a["token"])
+    check(s == 200 and r["emailVerified"], f"new email verified ({r})")
 
     print("== Ledger reconciliation")
     for u in (a, b, c, d):

@@ -1,6 +1,7 @@
 package com.digitalwallet.auth.web;
 
 import com.digitalwallet.auth.common.BirthYearAfter;
+import com.digitalwallet.auth.common.ApiException;
 import com.digitalwallet.auth.service.AccountDto;
 import com.digitalwallet.auth.service.AuthService;
 import com.digitalwallet.auth.service.OtpChallengeService;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
     public record RegisterRequest(
             @NotBlank @Size(max = 150) String fullName,
-            @Past @BirthYearAfter(minYear = 1930, message = "Năm sinh không được trước 1930") LocalDate dob,
+            @Past(message = "Ngày sinh phải ở trong quá khứ") @BirthYearAfter(minYear = 1930, message = "Năm sinh không được trước 1930") LocalDate dob,
             @NotBlank @Email @Size(max = 255) String email,
             @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber,
             @NotBlank @Size(min = 8, max = 72, message = "Mật khẩu phải từ 8 đến 72 ký tự") String password) {}
@@ -68,8 +69,17 @@ public class AuthController {
 
     // UC11 = UC12 (request OTP) + UC13 (verify OTP) with purpose EMAIL_VERIFICATION
     @PostMapping("/verify-email/otp")
-    public OtpChallengeService.Issued requestEmailOtp(@RequestHeader("X-Account-Id") UUID accountId) {
-        return auth.requestEmailOtp(accountId);
+    public OtpChallengeService.Issued requestEmailOtp(@RequestHeader("X-Account-Id") UUID accountId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        if (key != null && !key.matches("^[A-Za-z0-9-]{8,100}$")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key không hợp lệ");
+        }
+        return auth.requestEmailOtp(accountId, key);
+    }
+
+    @GetMapping("/verify-email/otp")
+    public OtpChallengeService.Status emailOtpStatus(@RequestHeader("X-Account-Id") UUID accountId) {
+        return auth.emailOtpStatus(accountId);
     }
 
     @PostMapping("/verify-email")

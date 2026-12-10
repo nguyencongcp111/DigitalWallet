@@ -28,16 +28,26 @@ public class InternalOtpController {
 
     public InternalOtpController(OtpChallengeService otp) { this.otp = otp; }
 
+    /**
+     * A3: callers send {@code X-Caller-Service} + {@code Idempotency-Key}; a retry with the same key returns the
+     * stored answer without sending another email. Trusted because the caller passed the internal token.
+     */
     @PostMapping
-    public OtpChallengeService.Issued issue(@Valid @RequestBody IssueRequest r) {
+    public OtpChallengeService.Issued issue(@Valid @RequestBody IssueRequest r,
+            @RequestHeader(value = "X-Caller-Service", required = false) String caller,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         requireTransactionPurpose(r.purpose());
-        return otp.issue(r.accountId(), r.purpose(), r.referenceType(), r.referenceId(), r.summary());
+        if (key != null && (key.isBlank() || key.length() > 200 || caller == null || caller.isBlank() || caller.length() > 50)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key / X-Caller-Service không hợp lệ");
+        }
+        return otp.issue(r.accountId(), r.purpose(), r.referenceType(), r.referenceId(), r.summary(),
+                key == null ? OtpChallengeService.Caller.NONE : new OtpChallengeService.Caller(caller, key));
     }
 
     @PostMapping("/verify")
     public OtpChallengeService.Verification verify(@Valid @RequestBody VerifyRequest r) {
         requireTransactionPurpose(r.purpose());
-        return otp.verify(r.accountId(), r.purpose(), r.referenceType(), r.referenceId(), r.code(), null);
+        return otp.verify(r.accountId(), r.purpose(), r.referenceType(), r.referenceId(), r.code());
     }
 
     /** Email verification is only reachable through the user's own /api/auth/verify-email flow. */
