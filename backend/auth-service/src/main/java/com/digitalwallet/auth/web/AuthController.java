@@ -1,5 +1,6 @@
 package com.digitalwallet.auth.web;
 
+import com.digitalwallet.auth.common.BirthYearAfter;
 import com.digitalwallet.auth.service.AccountDto;
 import com.digitalwallet.auth.service.AuthService;
 import com.digitalwallet.auth.service.OtpChallengeService;
@@ -16,14 +17,14 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
     public record RegisterRequest(
             @NotBlank @Size(max = 150) String fullName,
-            @Past LocalDate dob,
+            @Past @BirthYearAfter(minYear = 1930, message = "Năm sinh không được trước 1930") LocalDate dob,
             @NotBlank @Email @Size(max = 255) String email,
             @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber,
             @NotBlank @Size(min = 8, max = 72, message = "Mật khẩu phải từ 8 đến 72 ký tự") String password) {}
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
     public record UpdateProfileRequest(
             @NotBlank(message = "Họ và tên không được để trống") @Size(max = 150) String fullName,
-            @Past(message = "Ngày sinh phải ở trong quá khứ") LocalDate dob,
+            @Past(message = "Ngày sinh phải ở trong quá khứ") @BirthYearAfter(minYear = 1930, message = "Năm sinh không được trước 1930") LocalDate dob,
             @Pattern(regexp = "^[0-9+]{9,15}$", message = "Số điện thoại không hợp lệ") String phoneNumber,
             @Email(message = "Email không hợp lệ") @Size(max = 255) String email) {}
     public record ChangePasswordRequest(@NotBlank String currentPassword,
