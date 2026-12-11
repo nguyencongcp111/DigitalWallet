@@ -28,7 +28,7 @@ Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) �
 
 ## Chạy hệ thống
 
-Yêu cầu: Docker Desktop.
+Yêu cầu: Docker Desktop (Windows/macOS) hoặc Docker Engine + compose plugin (Linux). Làm việc trên nhiều máy: xem `CLAUDE.md`.
 
 ```powershell
 docker compose -f infrastructure/compose.yaml up -d --build

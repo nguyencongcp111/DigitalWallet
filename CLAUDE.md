@@ -1,0 +1,98 @@
+# CLAUDE.md — Digital Wallet (mô phỏng)
+
+File này được Claude Code đọc tự động khi mở session trong repo, ở **mọi máy** (Windows, Linux).
+Lịch sử chat và thư mục memory của Claude **không** đồng bộ giữa các máy — ngữ cảnh dùng chung phải nằm
+trong repo: file này, `README.md` và `docs/overview/update/Update_*.md`.
+
+## Ngôn ngữ
+
+- Trả lời người dùng bằng **tiếng Việt**.
+- Thông báo lỗi / nội dung hiển thị cho người dùng cuối: tiếng Việt. Mã nguồn, tên biến, comment: tiếng Anh.
+
+## Đọc trước khi làm
+
+1. `README.md` — kiến trúc, cách chạy, bảng quyết định thiết kế, danh sách API.
+2. `docs/overview/update/Update_*.md` — các quyết định đã chốt theo từng đợt (đọc bản mới nhất trước).
+3. `docs/diagrams/` — use case và class diagram (file `.drawio.xml`).
+
+## Kiến trúc (tóm tắt)
+
+| Thành phần | Công nghệ | Sở hữu |
+|---|---|---|
+| `backend/api-gateway` | Spring Cloud Gateway | Xác thực JWT, gắn `X-Account-Id`, xoá header giả mạo |
+| `backend/auth-service` | Spring Boot, auth_db, Redis | Account, OTPChallenge (tạo/xác thực OTP, gửi email), Notification, IdempotencyRecord (Auth) |
+| `backend/wallet-ledger-service` | Spring Boot, wallet_db | Ví, sổ cái kép — **nơi duy nhất thay đổi số dư** |
+| `backend/payment-service` | Spring Boot, payment_db | Transaction, tài khoản liên kết, rủi ro, IdempotencyRecord (Payment) |
+| `fraud-detection-service` | FastAPI | Risk score rule-based |
+| `bank-payment-simulator` | FastAPI + SQLite | Ngân hàng giả lập |
+| `frontend/web-app` | React 18 + TS + Vite | Giao diện |
+
+Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile của web).
+
+## Bất biến không được phá vỡ
+
+- Số dư chỉ thay đổi qua Wallet & Ledger Service (bút toán kép). Payment không tự sửa số dư.
+- OTP do **Auth Service** sở hữu. Payment chỉ gọi `/internal/otp-challenges` (tạo) và `/verify`.
+- Một OTPChallenge cho mỗi nghiệp vụ + `email_version`; gửi lại **không** đặt lại `attempt_count`.
+- Đổi email: tăng `email_version`, vô hiệu hoá mọi OTP còn hiệu lực. Đổi email / tạo OTP / xác thực OTP
+  đều khoá dòng `Account`.
+- Idempotency: Client → Payment theo `(account_id, idempotency_key)` + `request_hash`; Payment → Auth theo
+  `(caller_service, idempotency_key)`. Retry dùng lại key cũ; gửi lại OTP là request mới với key mới.
+- Không lưu mật khẩu / OTP dạng rõ (BCrypt; SHA-256 có pepper).
+- Không có FK vật lý xuyên database; `reference_id` là tham chiếu logic.
+- Endpoint `/internal/**` yêu cầu `X-Internal-Token`.
+- So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
+  luôn sai vì chuyện này.
+- Ngày sinh: 01/01/1930 ≤ dob < hôm nay (frontend `utils/format.ts` + backend `@BirthYearAfter`, `@Past`).
+- Không ghi đè thay đổi của người dùng trong working tree; file "changed on disk" là chủ ý của họ.
+
+## Flyway migration (quan trọng khi làm song song nhiều máy)
+
+- Không bao giờ sửa migration đã được áp dụng; luôn tạo file mới `V<n>__mo_ta.sql`.
+- Mỗi service đánh số riêng (`backend/<service>/src/main/resources/db/migration`). Trước khi tạo migration:
+  `git pull` nhánh `main`, dùng số kế tiếp.
+- Nếu hai nhánh cùng tạo một số phiên bản: đổi số ở nhánh **chưa merge** trước khi merge. Không đổi số của
+  migration đã chạy trên database dùng chung.
+- Stack dev tự xoá được: `docker compose -f infrastructure/compose.yaml down -v` để chạy lại từ đầu.
+
+## Chạy và kiểm thử
+
+Chạy toàn bộ stack (Windows cần Docker Desktop đang chạy; Linux dùng Docker Engine + compose plugin):
+
+```bash
+docker compose -f infrastructure/compose.yaml up -d --build
+```
+
+Web http://localhost:3000 · Gateway http://localhost:8080 · Mailpit http://localhost:8025 · Postgres
+`localhost:15432`. Sau khi Docker khởi động lại, một số container (Mailpit, FDS) có thể dừng — chạy lại
+`up -d` cho cả stack rồi kiểm tra `docker compose ps -a`.
+
+Sau mỗi thay đổi, chạy các bước liên quan và báo kết quả thật:
+
+| Phần | Lệnh |
+|---|---|
+| Unit test Java (không cần JDK cài sẵn) | `docker run --rm -v "<repo>/backend:/w" -v dw-m2:/root/.m2 -w /w/<service> maven:3.9-eclipse-temurin-21 mvn -B -q test` |
+| Unit test Java (có JDK 21) | `cd backend/<service> && ./mvnw -B test` |
+| Python | `cd fraud-detection-service && python -m pytest -q` (tương tự `bank-payment-simulator`) |
+| Frontend | `cd frontend/web-app && npx tsc -b` |
+| E2E (stack phải đang chạy) | `python3 scripts/development/e2e_test.py` và `--fds-outage` |
+
+- E2E mất ~3 phút (có một lần chờ 61 giây cooldown gửi lại OTP). Mọi check phải `PASSED`.
+- Windows: đặt `PYTHONIOENCODING=utf-8` khi chạy E2E (console cp1252 không in được tiếng Việt).
+  Trong Git Bash, `docker run -v` cần `MSYS_NO_PATHCONV=1` và đường dẫn dạng `C:/...`.
+- Sau khi sửa service nào thì build lại service đó: `docker compose -f infrastructure/compose.yaml up -d --build <service>`.
+
+## Quy ước Git (làm việc trên nhiều máy)
+
+- Mỗi máy làm trên **nhánh riêng** (`feature/...`); merge vào `main` qua PR; máy kia `git pull` sau khi merge.
+- Tránh hai máy cùng sửa một file lớn cùng lúc (`PaymentFlowService`, `AuthService`, `OtpChallengeService`,
+  `e2e_test.py`).
+- Chỉ commit / push khi người dùng yêu cầu. Không commit `.env`, secret, `node_modules`, `dist`, `target`.
+- `.gitattributes` đã chuẩn hoá xuống dòng (`*.sh`, `mvnw` dùng LF).
+
+## Tài liệu
+
+- Quyết định thiết kế mới → thêm vào `docs/overview/update/Update_<ngày>_<Tháng>_<yy>.md` (ví dụ
+  `Update_10_Dec_26.md`) và cập nhật bảng quyết định trong `README.md`.
+- Khi thay đổi lệch so với class diagram / use case, ghi rõ ở mục "Cập nhật Class Diagram cần thực hiện".
+- Khi thêm luồng mới, bổ sung kịch bản vào `scripts/development/e2e_test.py`.
