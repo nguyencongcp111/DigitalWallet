@@ -1,0 +1,156 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "responses": {
+        "409 REQUEST_IN_PROGRESS": 7,
+        "201": 3
+      },
+      "distinct_tx_ids_in_responses": [
+        "e0c922d9-e8dd-42a9-bd2e-b995733e05cd"
+      ],
+      "db_transactions_for_key": [
+        [
+          "e0c922d9-e8dd-42a9-bd2e-b995733e05cd",
+          "PENDING_OTP"
+        ]
+      ],
+      "idempotency_records": [
+        [
+          "COMPLETED",
+          "e0c922d9-e8dd-42a9-bd2e-b995733e05cd"
+        ]
+      ],
+      "otp_emails_per_tx": {
+        "e0c922d9-e8dd-42a9-bd2e-b995733e05cd": 1
+      }
+    },
+    {
+      "round": 2,
+      "responses": {
+        "409 REQUEST_IN_PROGRESS": 9,
+        "201": 1
+      },
+      "distinct_tx_ids_in_responses": [
+        "9d6d1571-3c96-4deb-9c36-d136c56ec987"
+      ],
+      "db_transactions_for_key": [
+        [
+          "9d6d1571-3c96-4deb-9c36-d136c56ec987",
+          "PENDING_OTP"
+        ]
+      ],
+      "idempotency_records": [
+        [
+          "COMPLETED",
+          "9d6d1571-3c96-4deb-9c36-d136c56ec987"
+        ]
+      ],
+      "otp_emails_per_tx": {
+        "9d6d1571-3c96-4deb-9c36-d136c56ec987": 1
+      }
+    },
+    {
+      "round": 3,
+      "responses": {
+        "409 REQUEST_IN_PROGRESS": 9,
+        "201": 1
+      },
+      "distinct_tx_ids_in_responses": [
+        "4db19a71-ceac-4eed-a910-004e52999636"
+      ],
+      "db_transactions_for_key": [
+        [
+          "4db19a71-ceac-4eed-a910-004e52999636",
+          "PENDING_OTP"
+        ]
+      ],
+      "idempotency_records": [
+        [
+          "COMPLETED",
+          "4db19a71-ceac-4eed-a910-004e52999636"
+        ]
+      ],
+      "otp_emails_per_tx": {
+        "4db19a71-ceac-4eed-a910-004e52999636": 1
+      }
+    }
+  ],
+  "after_completion": {
+    "first_tx_final": "COMPLETED",
+    "replay_same_payload": [
+      [
+        201,
+        "e0c922d9-e8dd-42a9-bd2e-b995733e05cd",
+        "COMPLETED"
+      ],
+      [
+        201,
+        "e0c922d9-e8dd-42a9-bd2e-b995733e05cd",
+        "COMPLETED"
+      ],
+      [
+        201,
+        "e0c922d9-e8dd-42a9-bd2e-b995733e05cd",
+        "COMPLETED"
+      ]
+    ],
+    "replay_amount_as_2000_00": [
+      201,
+      "e0c922d9-e8dd-42a9-bd2e-b995733e05cd"
+    ],
+    "same_key_different_amount": [
+      409,
+      "IDEMPOTENCY_KEY_REUSED"
+    ],
+    "ledger_entries_for_tx": {
+      "e0c922d9-e8dd-42a9-bd2e-b995733e05cd": 2
+    },
+    "before": {
+      "wallets": [
+        {
+          "wallet": "9807026914",
+          "balance": "2000.00",
+          "ledger_balance": "2000.00",
+          "matched": true
+        },
+        {
+          "wallet": "7880472610",
+          "balance": "98000.00",
+          "ledger_balance": "98000.00",
+          "matched": true
+        }
+      ],
+      "global": {
+        "total_debit": "1058173000.00",
+        "total_credit": "1058173000.00",
+        "wallets_out_of_balance": "0",
+        "unbalanced_transactions": "0",
+        "negative_wallets": "0"
+      }
+    },
+    "after": {
+      "wallets": [
+        {
+          "wallet": "9807026914",
+          "balance": "2000.00",
+          "ledger_balance": "2000.00",
+          "matched": true
+        },
+        {
+          "wallet": "7880472610",
+          "balance": "98000.00",
+          "ledger_balance": "98000.00",
+          "matched": true
+        }
+      ],
+      "global": {
+        "total_debit": "1058173000.00",
+        "total_credit": "1058173000.00",
+        "wallets_out_of_balance": "0",
+        "unbalanced_transactions": "0",
+        "negative_wallets": "0"
+      }
+    }
+  }
+}

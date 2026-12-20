@@ -22,7 +22,23 @@ import uuid
 GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8080")
 MAILPIT = os.getenv("MAILPIT_URL", "http://localhost:8025")
 COMPOSE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "infrastructure")
-INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "change-me-dev-internal-token")
+
+
+def env_value(name):
+    """Environment variable, else infrastructure/.env (created by scripts/development/init_env.py)."""
+    if os.getenv(name):
+        return os.getenv(name)
+    try:
+        with open(os.path.join(COMPOSE_DIR, ".env"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith(name + "="):
+                    return line.split("=", 1)[1].strip()
+    except FileNotFoundError:
+        pass
+    sys.exit(f"{name} not found: run python scripts/development/init_env.py first")
+
+
+INTERNAL_TOKEN = env_value("INTERNAL_TOKEN")
 
 passed = 0
 
@@ -389,8 +405,49 @@ def main():
     s, r = call("POST", "/api/auth/verify-email", {"code": mail_code(f'to:"{new_a}" subject:"email"')}, token=a["token"])
     check(s == 200 and r["emailVerified"], f"new email verified ({r})")
 
+    print("== Audit regression BH-01: daily limit counts pending transfers (atomic)")
+    e = register("Hạn Mức Ngày")
+    s, lb = call("POST", "/api/bank-accounts", {"bankCode": "TCB", "accountNumber": "7" + str(random.randint(10**9, 10**10 - 1)) + "1"},
+                 token=e["token"])
+    s, tx, _ = create_and_confirm(e, "/api/deposits", {"linkedBankAccountId": lb["linkedBankAccountId"], "amount": 50000000})
+    check(wait_final(e, tx["transactionId"])["status"] == "COMPLETED", "fund 50,000,000 for the limit test")
+    wallet_e_peer = wallet_b
+    results = []
+
+    def create_pending():
+        results.append(call("POST", "/api/transfers", {"receiverWalletNumber": wallet_e_peer, "amount": 50000000},
+                            token=e["token"], headers={"Idempotency-Key": str(uuid.uuid4())}))
+
+    threads = [threading.Thread(target=create_pending) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    created = [r for s_, r in results if s_ == 201]
+    limited = [r for s_, r in results if s_ == 422 and r.get("code") == "DAILY_LIMIT_EXCEEDED"]
+    check(len(created) == 4 and len(limited) == 2,
+          f"6 concurrent 50M transfers: 4 reserve the 200M limit, 2 rejected ({len(created)} / {len(limited)})")
+    s, r = call("POST", f"/api/transactions/{created[0]['transactionId']}/cancel", token=e["token"])
+    s, r = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_e_peer, "amount": 50000000}, token=e["token"],
+                headers={"Idempotency-Key": str(uuid.uuid4())})
+    check(s == 201, "cancelling a pending transfer frees its part of the limit")
+    for t in created[1:] + [r]:
+        call("POST", f"/api/transactions/{t['transactionId']}/cancel", token=e["token"])
+
+    print("== Audit regression BH-02: /internal/** cannot be reached without the token (from inside the network)")
+    probe = (
+        "import urllib.request,urllib.error\n"
+        "for u in ['http://auth-service:8080/internal;x=1/accounts/00000000-0000-0000-0000-000000000000',"
+        "'http://auth-service:8080/%69nternal/accounts/00000000-0000-0000-0000-000000000000',"
+        "'http://wallet-ledger-service:8080/internal;x=1/ledger/integrity',"
+        "'http://wallet-ledger-service:8080/%69nternal/ledger/integrity',"
+        "'http://wallet-ledger-service:8080//internal/ledger/integrity']:\n"
+        "    try: print(urllib.request.urlopen(u, timeout=10).status)\n"
+        "    except urllib.error.HTTPError as x: print(x.code)\n")
+    out = subprocess.run(["docker", "compose", "exec", "-T", "fraud-detection-service", "python", "-c", probe],
+                         cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60).stdout.split()
+    check(out == ["403"] * 5, f"path-parameter / percent-encoded /internal URIs -> 403 ({out})")
+
     print("== Ledger reconciliation")
-    for u in (a, b, c, d):
+    for u in (a, b, c, d, e):
         s, r = call("GET", "/api/wallets/me/reconciliation", token=u["token"])
         check(r["matched"], f"wallet {r['walletNumber']} balance == ledger ({r['balance']})")
     integ = ledger_integrity()

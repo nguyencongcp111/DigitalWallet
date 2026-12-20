@@ -1,0 +1,141 @@
+{
+  "control_95pct": {
+    "tx": "9b981307-568b-40ba-9f78-30ef51f4b4ff",
+    "status": "COMPLETED",
+    "risk": {
+      "evaluationStatus": "EVALUATED",
+      "riskLevel": "MEDIUM",
+      "riskScore": 0.55,
+      "reasons": [
+        "BALANCE_DRAIN",
+        "NEW_RECIPIENT",
+        "NEW_ACCOUNT"
+      ],
+      "model": "rule-based-baseline:1.0.0"
+    }
+  },
+  "a_fds_paused": {
+    "tx": "1698a3a9-6c3c-43e8-bb59-af9d99e9b3c0",
+    "http": 200,
+    "seconds": 2.2,
+    "final": "COMPLETED",
+    "risk": {
+      "evaluationStatus": "NOT_EVALUATED",
+      "reasons": [
+        "FDS_UNAVAILABLE"
+      ],
+      "model": "fallback-rules"
+    }
+  },
+  "b_wallet_paused": {
+    "tx": "4a5b7bba-ffc6-48b9-8486-f1abce56cb7d",
+    "amount": 2983000,
+    "balance_before": 3140000.0,
+    "client_http": 504,
+    "client_code": null,
+    "client_seconds": 25.1,
+    "payment_status_during_pause": "PROCESSING",
+    "payment_status_after_unpause": "COMPLETED",
+    "ledger_entries_after_unpause": {
+      "4a5b7bba-ffc6-48b9-8486-f1abce56cb7d": 2
+    },
+    "final": "COMPLETED",
+    "risk": {
+      "evaluationStatus": "EVALUATED",
+      "riskLevel": "LOW",
+      "riskScore": 0.25,
+      "reasons": [
+        "NEW_ACCOUNT",
+        "ELEVATED_VELOCITY"
+      ],
+      "model": "rule-based-baseline:1.0.0"
+    },
+    "ledger_entries_final": {
+      "4a5b7bba-ffc6-48b9-8486-f1abce56cb7d": 2
+    },
+    "before": {
+      "wallets": [
+        {
+          "wallet": "6182425640",
+          "balance": "2860000.00",
+          "ledger_balance": "2860000.00",
+          "matched": true
+        },
+        {
+          "wallet": "9981994943",
+          "balance": "3140000.00",
+          "ledger_balance": "3140000.00",
+          "matched": true
+        }
+      ],
+      "global": {
+        "total_debit": "1132336001.00",
+        "total_credit": "1132336001.00",
+        "wallets_out_of_balance": "0",
+        "unbalanced_transactions": "0",
+        "negative_wallets": "0"
+      }
+    },
+    "after": {
+      "wallets": [
+        {
+          "wallet": "6182425640",
+          "balance": "5843000.00",
+          "ledger_balance": "5843000.00",
+          "matched": true
+        },
+        {
+          "wallet": "9981994943",
+          "balance": "157000.00",
+          "ledger_balance": "157000.00",
+          "matched": true
+        }
+      ],
+      "global": {
+        "total_debit": "1135319001.00",
+        "total_credit": "1135319001.00",
+        "wallets_out_of_balance": "0",
+        "unbalanced_transactions": "0",
+        "negative_wallets": "0"
+      }
+    }
+  },
+  "c_bps_paused": {
+    "tx": "586ed20c-2201-4a44-86eb-c3a3941f4c5f",
+    "client_http": 200,
+    "client_code": null,
+    "status_during_pause": [
+      "PROCESSING",
+      ""
+    ],
+    "final": "COMPLETED",
+    "failure": null,
+    "bps_payment_rows": "(1, 'SUCCEEDED')",
+    "ledger_entries": {
+      "586ed20c-2201-4a44-86eb-c3a3941f4c5f": 2
+    },
+    "ledger": {
+      "wallets": [
+        {
+          "wallet": "6182425640",
+          "balance": "5843000.00",
+          "ledger_balance": "5843000.00",
+          "matched": true
+        },
+        {
+          "wallet": "9981994943",
+          "balance": "657000.00",
+          "ledger_balance": "657000.00",
+          "matched": true
+        }
+      ],
+      "global": {
+        "total_debit": "1135819001.00",
+        "total_credit": "1135819001.00",
+        "wallets_out_of_balance": "0",
+        "unbalanced_transactions": "0",
+        "negative_wallets": "0"
+      }
+    }
+  }
+}

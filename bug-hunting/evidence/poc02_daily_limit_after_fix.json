@@ -1,0 +1,89 @@
+{
+  "daily_limit": 200000000,
+  "created": 4,
+  "rejected_at_creation": [
+    [
+      422,
+      {
+        "code": "DAILY_LIMIT_EXCEEDED",
+        "timestamp": "2026-12-20T05:03:19.081832786Z",
+        "message": "Vượt hạn mức chuyển tiền trong ngày (200.000.000 VND), đã dùng hoặc đang chờ xác nhận 200.000.000 VND"
+      }
+    ]
+  ],
+  "final_status": {
+    "b680adee-8742-4963-814d-a84879550148": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "306838bc-8d5f-4adb-a1ab-e60a414d1420": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "d53c42ff-2816-446a-bf22-b8c2b16f1338": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "c09bc46e-47a8-47b5-8ea2-13c68094c798": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ]
+  },
+  "total_completed_today": 200000000,
+  "ledger_entries_per_tx": {
+    "b680adee-8742-4963-814d-a84879550148": 2,
+    "c09bc46e-47a8-47b5-8ea2-13c68094c798": 2,
+    "d53c42ff-2816-446a-bf22-b8c2b16f1338": 2,
+    "306838bc-8d5f-4adb-a1ab-e60a414d1420": 2
+  },
+  "before": {
+    "wallets": [
+      {
+        "wallet": "4986752026",
+        "balance": "0.00",
+        "ledger_balance": "0",
+        "matched": false
+      },
+      {
+        "wallet": "8611943409",
+        "balance": "250000000.00",
+        "ledger_balance": "250000000.00",
+        "matched": true
+      }
+    ],
+    "global": {
+      "total_debit": "1492407401.00",
+      "total_credit": "1492407401.00",
+      "wallets_out_of_balance": "0",
+      "unbalanced_transactions": "0",
+      "negative_wallets": "0"
+    }
+  },
+  "after": {
+    "wallets": [
+      {
+        "wallet": "4986752026",
+        "balance": "200000000.00",
+        "ledger_balance": "200000000.00",
+        "matched": true
+      },
+      {
+        "wallet": "8611943409",
+        "balance": "50000000.00",
+        "ledger_balance": "50000000.00",
+        "matched": true
+      }
+    ],
+    "global": {
+      "total_debit": "1742412401.00",
+      "total_credit": "1742412401.00",
+      "wallets_out_of_balance": "0",
+      "unbalanced_transactions": "0",
+      "negative_wallets": "0"
+    }
+  }
+}

@@ -45,11 +45,17 @@ public class PaymentFlowService {
     private final TransactionViews views;
     private final PaymentProperties props;
     private final IdempotencyService idempotency;
+    private final AccountLocks locks;
+
+    /** Transfers that use (or reserve) the daily limit: everything not cancelled / expired / failed (audit BH-01). */
+    static final List<TransactionStatus> DAILY_LIMIT_STATUSES = List.of(TransactionStatus.PENDING_OTP,
+            TransactionStatus.OTP_VERIFIED, TransactionStatus.PENDING_STEP_UP, TransactionStatus.PROCESSING,
+            TransactionStatus.COMPLETED);
 
     public PaymentFlowService(TransactionRepository txs, LinkedBankAccountRepository banks, TxStore store,
                               WalletClient wallets, AuthClient auth, RiskService risk,
                               TransactionExecutor executor, TransactionViews views, PaymentProperties props,
-                              IdempotencyService idempotency) {
+                              IdempotencyService idempotency, AccountLocks locks) {
         this.txs = txs;
         this.banks = banks;
         this.store = store;
@@ -60,6 +66,7 @@ public class PaymentFlowService {
         this.views = views;
         this.props = props;
         this.idempotency = idempotency;
+        this.locks = locks;
     }
 
     // ---------------------------------------------------------------- UC01: recipient lookup
@@ -78,7 +85,8 @@ public class PaymentFlowService {
         if (claim.isReplay()) return resume(accountId, claim.existingTransactionId());
         Transaction tx;
         try {
-            tx = idempotency.complete(claim, buildTransfer(accountId, receiverWalletNumber, amount, desc, idempotencyKey));
+            tx = idempotency.complete(claim, buildTransfer(accountId, receiverWalletNumber, amount, desc, idempotencyKey),
+                    () -> reserveDailyLimit(accountId, amount));
         } catch (RuntimeException e) {
             idempotency.release(claim);   // validation / remote errors: the same key may be retried
             throw e;
@@ -107,19 +115,33 @@ public class PaymentFlowService {
         if (sender.balance().compareTo(amount.add(fee)) < 0) {
             throw ApiException.business("INSUFFICIENT_BALANCE", "Số dư không đủ để thực hiện giao dịch");
         }
-        Instant startOfDay = LocalDate.now(props.zone()).atStartOfDay(props.zone()).toInstant();
-        BigDecimal usedToday = txs.sumTransfers(accountId, List.of(TransactionStatus.COMPLETED,
-                TransactionStatus.PROCESSING, TransactionStatus.OTP_VERIFIED, TransactionStatus.PENDING_STEP_UP), startOfDay);
-        if (usedToday.add(amount).compareTo(l.transferDailyMax()) > 0) {
-            throw ApiException.business("DAILY_LIMIT_EXCEEDED", "Vượt hạn mức chuyển tiền trong ngày ("
-                    + vnd(l.transferDailyMax()) + "), đã dùng " + vnd(usedToday));
-        }
+        checkDailyLimit(accountId, amount);   // early answer; the binding check runs again under the lock
 
         AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
         String receiverName = remote(() -> auth.account(receiver.accountId())).fullName().toUpperCase(Locale.ROOT);
         return Transaction.transfer(accountId, sender.walletId(), sender.walletNumber(),
                 me.fullName().toUpperCase(Locale.ROOT), receiver.walletId(), receiver.walletNumber(), receiverName,
                 amount, fee, desc, idempotencyKey);
+    }
+
+    /**
+     * Daily transfer limit (audit BH-01). Pending transfers reserve their amount, so creating many PENDING_OTP
+     * transfers and confirming them later cannot exceed the limit. Cancelled / expired / failed transfers free it.
+     */
+    private void checkDailyLimit(UUID accountId, BigDecimal amount) {
+        BigDecimal max = props.limits().transferDailyMax();
+        Instant startOfDay = LocalDate.now(props.zone()).atStartOfDay(props.zone()).toInstant();
+        BigDecimal usedToday = txs.sumTransfers(accountId, DAILY_LIMIT_STATUSES, startOfDay);
+        if (usedToday.add(amount).compareTo(max) > 0) {
+            throw ApiException.business("DAILY_LIMIT_EXCEEDED", "Vượt hạn mức chuyển tiền trong ngày ("
+                    + vnd(max) + "), đã dùng hoặc đang chờ xác nhận " + vnd(usedToday));
+        }
+    }
+
+    /** Runs inside the insert's DB transaction: serialises concurrent creations for the same account. */
+    private void reserveDailyLimit(UUID accountId, BigDecimal amount) {
+        locks.lock(accountId);
+        checkDailyLimit(accountId, amount);
     }
 
     // ---------------------------------------------------------------- UC07: create deposit

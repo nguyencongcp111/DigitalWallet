@@ -18,7 +18,7 @@ spring:
     enabled: true
 
 app:
-  internal-token: ${INTERNAL_TOKEN:change-me-dev-internal-token}
+  internal-token: ${INTERNAL_TOKEN}
 
 management:
   endpoints:

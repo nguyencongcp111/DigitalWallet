@@ -18,7 +18,10 @@ final class Remote {
         f.setConnectTimeout(connectMs);
         f.setReadTimeout(readMs);
         RestClient.Builder b = RestClient.builder().baseUrl(baseUrl).requestFactory(f);
-        if (internalToken != null) b.defaultHeader("X-Internal-Token", internalToken);
+        if (internalToken != null) {
+            b.defaultHeader("X-Internal-Token",
+                    com.digitalwallet.payment.common.Secrets.require("INTERNAL_TOKEN", internalToken));
+        }
         return b.build();
     }
 

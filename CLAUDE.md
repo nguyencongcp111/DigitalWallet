@@ -40,7 +40,10 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
   `(caller_service, idempotency_key)`. Retry dùng lại key cũ; gửi lại OTP là request mới với key mới.
 - Không lưu mật khẩu / OTP dạng rõ (BCrypt; SHA-256 có pepper).
 - Không có FK vật lý xuyên database; `reference_id` là tham chiếu logic.
-- Endpoint `/internal/**` yêu cầu `X-Internal-Token`.
+- Endpoint `/internal/**` yêu cầu `X-Internal-Token`; `InternalTokenFilter` quyết định theo đường dẫn **đã chuẩn hoá**
+  (không theo URI thô — audit BH-02). Không thêm giá trị mặc định cho secret (audit BH-03).
+- Hạn mức chuyển tiền/ngày tính cả giao dịch đang chờ và được kiểm tra dưới advisory lock theo tài khoản trong cùng DB
+  transaction với lệnh insert (audit BH-01).
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
   luôn sai vì chuyện này.
 - Ngày sinh: 01/01/1930 ≤ dob < hôm nay (frontend `utils/format.ts` + backend `@BirthYearAfter`, `@Past`).
@@ -60,6 +63,7 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
 Chạy toàn bộ stack (Windows cần Docker Desktop đang chạy; Linux dùng Docker Engine + compose plugin):
 
 ```bash
+python scripts/development/init_env.py      # lần đầu trên mỗi máy: tạo infrastructure/.env (secret ngẫu nhiên, không commit)
 docker compose -f infrastructure/compose.yaml up -d --build
 ```
 

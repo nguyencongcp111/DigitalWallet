@@ -1,0 +1,91 @@
+{
+  "race_rounds": [
+    {
+      "round": 0,
+      "verify": [
+        200,
+        null
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "2",
+      "BUG_new_email_verified_without_code": false
+    },
+    {
+      "round": 1,
+      "verify": [
+        200,
+        null
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "3",
+      "BUG_new_email_verified_without_code": false
+    },
+    {
+      "round": 2,
+      "verify": [
+        200,
+        null
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "4",
+      "BUG_new_email_verified_without_code": false
+    },
+    {
+      "round": 3,
+      "verify": [
+        422,
+        "OTP_NOT_FOUND"
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "5",
+      "BUG_new_email_verified_without_code": false
+    },
+    {
+      "round": 4,
+      "verify": [
+        422,
+        "OTP_NOT_FOUND"
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "6",
+      "BUG_new_email_verified_without_code": false
+    },
+    {
+      "round": 5,
+      "verify": [
+        200,
+        null
+      ],
+      "change": 200,
+      "db_email_is_new": true,
+      "db_email_verified": "f",
+      "email_version": "7",
+      "BUG_new_email_verified_without_code": false
+    }
+  ],
+  "a_sequential": {
+    "change": 200,
+    "verify_old_code": [
+      422,
+      {
+        "timestamp": "2026-12-20T04:30:56.208028302Z",
+        "code": "OTP_INVALID",
+        "message": "Mã OTP không đúng. Bạn còn 4 lần thử"
+      }
+    ]
+  },
+  "c_token_after_change": {
+    "old_token_still_valid": true,
+    "old_email_login": 401
+  }
+}

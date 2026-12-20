@@ -1,0 +1,151 @@
+{
+  "a_concurrent_same_code": [
+    {
+      "tx": "752439ad-b619-4b77-9b42-8a8071cf50df",
+      "responses": {
+        "422 OTP_ALREADY_USED": 9,
+        "200": 1
+      },
+      "final": "COMPLETED",
+      "ledger_entries": {
+        "752439ad-b619-4b77-9b42-8a8071cf50df": 2
+      },
+      "otp_challenge": [
+        [
+          "USED",
+          "0"
+        ]
+      ]
+    },
+    {
+      "tx": "8bcef9a8-fcc4-4030-a836-43261111f6f7",
+      "responses": {
+        "422 OTP_ALREADY_USED": 9,
+        "200": 1
+      },
+      "final": "COMPLETED",
+      "ledger_entries": {
+        "8bcef9a8-fcc4-4030-a836-43261111f6f7": 2
+      },
+      "otp_challenge": [
+        [
+          "USED",
+          "0"
+        ]
+      ]
+    },
+    {
+      "tx": "02ff5333-5609-485b-9753-d9eef5bbb333",
+      "responses": {
+        "422 OTP_ALREADY_USED": 9,
+        "200": 1
+      },
+      "final": "COMPLETED",
+      "ledger_entries": {
+        "02ff5333-5609-485b-9753-d9eef5bbb333": 2
+      },
+      "otp_challenge": [
+        [
+          "USED",
+          "0"
+        ]
+      ]
+    }
+  ],
+  "b_reuse_verified": [
+    422,
+    {
+      "code": "INVALID_STATE",
+      "timestamp": "2026-12-20T04:30:03.234703762Z",
+      "message": "Giao dịch không ở trạng thái chờ OTP"
+    }
+  ],
+  "c_cross_transaction": [
+    422,
+    {
+      "code": "OTP_INVALID",
+      "timestamp": "2026-12-20T04:30:11.816448585Z",
+      "message": "Mã OTP không đúng. Bạn còn 4 lần thử"
+    }
+  ],
+  "d_concurrent_wrong": [
+    {
+      "tx": "27c4f3f7-e2e4-4a6f-90ce-ffda32ccbe23",
+      "responses": {
+        "422 OTP_ATTEMPTS_EXCEEDED": 6,
+        "422 OTP_INVALID": 4
+      },
+      "correct_code_after": [
+        422,
+        "INVALID_STATE"
+      ],
+      "otp_challenge": [
+        [
+          "INVALIDATED",
+          "5",
+          "5"
+        ]
+      ],
+      "final": "FAILED",
+      "ledger_entries": {}
+    },
+    {
+      "tx": "243ec988-706e-4119-90a0-5c5d2d815031",
+      "responses": {
+        "422 OTP_ATTEMPTS_EXCEEDED": 6,
+        "422 OTP_INVALID": 4
+      },
+      "correct_code_after": [
+        422,
+        "INVALID_STATE"
+      ],
+      "otp_challenge": [
+        [
+          "INVALIDATED",
+          "5",
+          "5"
+        ]
+      ],
+      "final": "FAILED",
+      "ledger_entries": {}
+    }
+  ],
+  "e_after_cancel": {
+    "cancel": 200,
+    "verify": [
+      422,
+      {
+        "code": "INVALID_STATE",
+        "timestamp": "2026-12-20T04:30:27.350930361Z",
+        "message": "Giao dịch không ở trạng thái chờ OTP"
+      }
+    ],
+    "ledger_entries": {}
+  },
+  "f_purpose_mix": [
+    422,
+    {
+      "code": "OTP_INVALID",
+      "timestamp": "2026-12-20T04:30:32.341430780Z",
+      "message": "Mã OTP không đúng. Bạn còn 4 lần thử"
+    }
+  ],
+  "g_email_concurrent_wrong": {
+    "responses": {
+      "422 OTP_INVALID": 4,
+      "422 OTP_ATTEMPTS_EXCEEDED": 6
+    },
+    "correct_after": [
+      422,
+      "OTP_ATTEMPTS_EXCEEDED",
+      null
+    ],
+    "otp_challenge": [
+      [
+        "INVALIDATED",
+        "5",
+        "t"
+      ]
+    ]
+  }
+}

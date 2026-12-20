@@ -1,0 +1,86 @@
+{
+  "daily_limit": 200000000,
+  "created": 5,
+  "rejected_at_creation": [],
+  "final_status": {
+    "ac5a328c-37cb-4473-b72d-095c7d4a70a7": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "4ceadfe0-b85f-4153-b813-25033c3222db": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "63a6acf0-f224-4349-9c6c-2a9f4cefbcb9": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "6fc6115a-f02f-42b4-8ca7-5462aa4e8444": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ],
+    "2ab81ee8-e0bb-472e-9116-e063cb1c39a9": [
+      "COMPLETED",
+      null,
+      "HIGH"
+    ]
+  },
+  "total_completed_today": 250000000,
+  "ledger_entries_per_tx": {
+    "2ab81ee8-e0bb-472e-9116-e063cb1c39a9": 2,
+    "4ceadfe0-b85f-4153-b813-25033c3222db": 2,
+    "63a6acf0-f224-4349-9c6c-2a9f4cefbcb9": 2,
+    "6fc6115a-f02f-42b4-8ca7-5462aa4e8444": 2,
+    "ac5a328c-37cb-4473-b72d-095c7d4a70a7": 2
+  },
+  "before": {
+    "wallets": [
+      {
+        "wallet": "1603349346",
+        "balance": "0.00",
+        "ledger_balance": "0",
+        "matched": false
+      },
+      {
+        "wallet": "8727561201",
+        "balance": "250000000.00",
+        "ledger_balance": "250000000.00",
+        "matched": true
+      }
+    ],
+    "global": {
+      "total_debit": "808071000.00",
+      "total_credit": "808071000.00",
+      "wallets_out_of_balance": "0",
+      "unbalanced_transactions": "0",
+      "negative_wallets": "0"
+    }
+  },
+  "after": {
+    "wallets": [
+      {
+        "wallet": "8727561201",
+        "balance": "0.00",
+        "ledger_balance": "0.00",
+        "matched": true
+      },
+      {
+        "wallet": "1603349346",
+        "balance": "250000000.00",
+        "ledger_balance": "250000000.00",
+        "matched": true
+      }
+    ],
+    "global": {
+      "total_debit": "1058071000.00",
+      "total_credit": "1058071000.00",
+      "wallets_out_of_balance": "0",
+      "unbalanced_transactions": "0",
+      "negative_wallets": "0"
+    }
+  }
+}

@@ -31,6 +31,7 @@ Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) �
 Yêu cầu: Docker Desktop (Windows/macOS) hoặc Docker Engine + compose plugin (Linux). Làm việc trên nhiều máy: xem `CLAUDE.md`.
 
 ```powershell
+python scripts/development/init_env.py          # lần đầu: tạo infrastructure/.env với secret ngẫu nhiên
 docker compose -f infrastructure/compose.yaml up -d --build
 ```
 
@@ -40,8 +41,9 @@ docker compose -f infrastructure/compose.yaml up -d --build
 | http://localhost:8025 | Mailpit — đọc email OTP / mã xác minh |
 | http://localhost:8080 | API Gateway |
 
-Lần đầu build mất vài phút (tải dependency Maven/npm). Mọi secret đều có giá trị mặc định cho môi trường dev;
-trước khi triển khai thật, copy `.env.example` thành `infrastructure/.env` và đổi toàn bộ giá trị.
+Lần đầu build mất vài phút (tải dependency Maven/npm). `JWT_SECRET`, `INTERNAL_TOKEN`, `OTP_PEPPER` **không có giá trị
+mặc định**: `init_env.py` sinh giá trị ngẫu nhiên riêng cho từng máy vào `infrastructure/.env` (không commit). Service từ chối
+khởi động nếu secret thiếu, ngắn hơn 32 ký tự hoặc là placeholder. Mọi cổng chỉ mở trên `127.0.0.1`.
 
 ### Kiểm thử
 

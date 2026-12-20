@@ -1,0 +1,30 @@
+{
+ "bughunter_accounts": 19,
+ "non_bughunter_accounts": "59",
+ "non_bughunter_wallets_count_sum": [
+  "59",
+  "333100000.00"
+ ],
+ "non_bughunter_transactions_by_status": [
+  [
+   "CANCELLED",
+   "11"
+  ],
+  [
+   "COMPLETED",
+   "67"
+  ],
+  [
+   "EXPIRED",
+   "2"
+  ],
+  [
+   "FAILED",
+   "18"
+  ]
+ ],
+ "ledger_debit_credit": [
+  "1135869001.00",
+  "1135869001.00"
+ ]
+}
