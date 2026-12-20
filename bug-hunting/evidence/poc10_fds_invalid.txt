@@ -1,0 +1,9 @@
+Dec 20, 2026 4:36:46 AM java.util.prefs.FileSystemPreferences$1 run
+INFO: Created user preferences directory.
+riskLevel='HIGH'    score=0.95  -> stepUpRequired=true recordedLevel=HIGH
+riskLevel='high'    score=0.95  -> stepUpRequired=false recordedLevel=high
+riskLevel='CRITICAL' score=0.99  -> stepUpRequired=false recordedLevel=CRITICAL
+riskLevel='LOW'     score=0.99  -> stepUpRequired=false recordedLevel=LOW
+riskLevel='MEDIUM'  score=1.70  -> stepUpRequired=false recordedLevel=MEDIUM
+riskLevel='LOW'     score=-1    -> stepUpRequired=false recordedLevel=LOW
+riskLevel=' HIGH'   score=0.9   -> stepUpRequired=false recordedLevel= HIGH

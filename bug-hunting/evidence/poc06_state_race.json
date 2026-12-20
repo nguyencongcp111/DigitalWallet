@@ -1,0 +1,162 @@
+{
+  "a_verify_vs_cancel": [
+    {
+      "tx": "1d798d16-3cbb-4d78-8ea6-6aaff24cd599",
+      "verify": [
+        422,
+        "INVALID_STATE"
+      ],
+      "cancel": [
+        200,
+        null
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    },
+    {
+      "tx": "71a2451b-4143-4e3a-8be4-7b3664f23658",
+      "verify": [
+        422,
+        "INVALID_STATE"
+      ],
+      "cancel": [
+        200,
+        null
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    },
+    {
+      "tx": "890d1083-54ac-4a5c-bf1c-807c8d27a0b7",
+      "verify": [
+        422,
+        "INVALID_STATE"
+      ],
+      "cancel": [
+        200,
+        null
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    },
+    {
+      "tx": "d9596ba0-9d30-427d-8ef3-fdda23ef808c",
+      "verify": [
+        422,
+        "INVALID_STATE"
+      ],
+      "cancel": [
+        200,
+        null
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    },
+    {
+      "tx": "63a9cf43-7d31-4efa-899b-afb3315335b5",
+      "verify": [
+        422,
+        "INVALID_STATE"
+      ],
+      "cancel": [
+        200,
+        null
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    }
+  ],
+  "b_stepup_race": [
+    {
+      "tx": "6e54948c-6dc0-4147-b06d-0b0580d3c3f2",
+      "responses": [
+        [
+          422,
+          "INVALID_STATE"
+        ],
+        [
+          422,
+          "INVALID_STATE"
+        ],
+        [
+          200,
+          null
+        ]
+      ],
+      "final": "CANCELLED",
+      "ledger_entries": 0,
+      "consistent": true
+    },
+    {
+      "tx": "71318526-1f26-48f0-9cbe-98cdaa614f2b",
+      "responses": [
+        [
+          200,
+          null
+        ],
+        [
+          422,
+          "INVALID_STATE"
+        ],
+        [
+          422,
+          "INVALID_STATE"
+        ]
+      ],
+      "final": "COMPLETED",
+      "ledger_entries": 2,
+      "consistent": true
+    }
+  ],
+  "c_after_completed": {
+    "tx": "71318526-1f26-48f0-9cbe-98cdaa614f2b",
+    "responses": [
+      [
+        422,
+        "INVALID_STATE"
+      ],
+      [
+        422,
+        "INVALID_STATE"
+      ],
+      [
+        422,
+        "INVALID_STATE"
+      ]
+    ],
+    "entries_before": {
+      "71318526-1f26-48f0-9cbe-98cdaa614f2b": 2
+    },
+    "entries_after": {
+      "71318526-1f26-48f0-9cbe-98cdaa614f2b": 2
+    }
+  },
+  "ledger": {
+    "wallets": [
+      {
+        "wallet": "7869925528",
+        "balance": "20000000.00",
+        "ledger_balance": "20000000.00",
+        "matched": true
+      },
+      {
+        "wallet": "4919539415",
+        "balance": "25000000.00",
+        "ledger_balance": "25000000.00",
+        "matched": true
+      }
+    ],
+    "global": {
+      "total_debit": "1123376000.00",
+      "total_credit": "1123376000.00",
+      "wallets_out_of_balance": "0",
+      "unbalanced_transactions": "0",
+      "negative_wallets": "0"
+    }
+  }
+}

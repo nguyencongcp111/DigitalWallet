@@ -1,12 +1,14 @@
 name: digital-wallet-v1
 
-# Development defaults are inlined (${VAR:-default}) so `docker compose up` works without a .env file.
-# For anything beyond local development, copy ../.env.example to ./.env and change every secret.
+# Secrets (JWT_SECRET, INTERNAL_TOKEN, OTP_PEPPER) have NO default (audit BH-03): create infrastructure/.env first
+#   python scripts/development/init_env.py
+# Database passwords keep development defaults; Postgres is published on 127.0.0.1 only.
+# Every published port is bound to 127.0.0.1 so the dev stack is not reachable from the LAN.
 
 x-java-common: &java-common
   restart: unless-stopped
   environment: &java-env
-    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-dev-internal-token}
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:?INTERNAL_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}
     JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -Duser.timezone=UTC"
 
 services:
@@ -97,9 +99,9 @@ services:
       DB_USER: auth_user
       DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_dev_pw}
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:-change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - run python scripts/development/init_env.py to create infrastructure/.env}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
-      OTP_PEPPER: ${OTP_PEPPER:-change-me-dev-otp-pepper}
+      OTP_PEPPER: ${OTP_PEPPER:?OTP_PEPPER is required - run python scripts/development/init_env.py to create infrastructure/.env}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       MAIL_FROM: ${MAIL_FROM:-no-reply@digital-wallet.local}
@@ -135,7 +137,7 @@ services:
     build: ../backend/api-gateway
     environment:
       <<: *java-env
-      JWT_SECRET: ${JWT_SECRET:-change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - run python scripts/development/init_env.py to create infrastructure/.env}
       AUTH_SERVICE_URL: http://auth-service:8080
       PAYMENT_SERVICE_URL: http://payment-service:8080
       WALLET_SERVICE_URL: http://wallet-ledger-service:8080
@@ -144,7 +146,7 @@ services:
       auth-service: { condition: service_healthy }
       payment-service: { condition: service_healthy }
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     healthcheck: *java-health
 
   web:
@@ -153,7 +155,7 @@ services:
     depends_on:
       - api-gateway
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
 
 volumes:
   pgdata:

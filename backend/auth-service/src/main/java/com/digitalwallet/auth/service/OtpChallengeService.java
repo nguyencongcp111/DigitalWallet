@@ -92,7 +92,7 @@ public class OtpChallengeService {
         this.redis = redis;
         this.mail = mail;
         this.json = json;
-        this.pepper = pepper;
+        this.pepper = com.digitalwallet.auth.common.Secrets.require("OTP_PEPPER", pepper);
         this.ttlSeconds = ttlSeconds;
         this.emailTtlSeconds = emailTtlSeconds;
         this.maxAttempts = maxAttempts;

@@ -32,7 +32,7 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+    secret: ${JWT_SECRET}                    # required, no default (audit BH-03)
     issuer: digital-wallet-auth
 
 management:

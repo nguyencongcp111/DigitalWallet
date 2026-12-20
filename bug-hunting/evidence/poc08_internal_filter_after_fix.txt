@@ -1,0 +1,7 @@
+auth 403 /internal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"code":"FORBIDDEN","message":"Internal endpoint"}
+auth 403 /internal;x=1/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"code":"FORBIDDEN","message":"Internal endpoint"}
+auth 403 /%69nternal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"code":"FORBIDDEN","message":"Internal endpoint"}
+wallet 403 /internal/ledger/integrity | {"code":"FORBIDDEN","message":"Internal endpoint"}
+wallet 403 /internal;x=1/ledger/integrity | {"code":"FORBIDDEN","message":"Internal endpoint"}
+wallet 403 /%69nternal/wallets/by-account/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"code":"FORBIDDEN","message":"Internal endpoint"}
+POST /%69nternal/ledger/deposits 403

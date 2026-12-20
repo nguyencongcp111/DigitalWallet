@@ -1,0 +1,5 @@
+{
+  "token_signed_with_old_default_secret": 401,
+  "gateway_reachable_on_192.168.80.1": false,
+  "gateway_reachable_on_192.168.126.1": false
+}

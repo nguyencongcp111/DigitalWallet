@@ -1,0 +1,14 @@
+auth 403 /internal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"code":"FORBIDDEN","message":"Internal endpoint"}
+auth 200 /internal;x=1/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"accountId":"f0d8e404-3430-4c21-ac17-cc90ed8899c1","username":"bughunter_user_i07.1220113301@example.test","fullName":"BUGHUNTER_USER_I07","dob":"1990-01-01","
+auth 200 /%69nternal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"accountId":"f0d8e404-3430-4c21-ac17-cc90ed8899c1","username":"bughunter_user_i07.1220113301@example.test","fullName":"BUGHUNTER_USER_I07","dob":"1990-01-01","
+wallet 403 /internal/ledger/integrity | {"code":"FORBIDDEN","message":"Internal endpoint"}
+wallet 200 /internal;x=1/ledger/integrity | {"unbalancedTransactions":0,"totalCredit":1123476000.00,"ok":true,"walletsOutOfBalance":0,"totalDebit":1123476000.00}
+wallet 200 /%69nternal/wallets/by-account/f0d8e404-3430-4c21-ac17-cc90ed8899c1 | {"walletId":"02ca1c6f-beab-46a0-9e74-3315c8588690","accountId":"f0d8e404-3430-4c21-ac17-cc90ed8899c1","walletNumber":"8140064477","balance":100000.00,"status":"
+/internal/ledger/deposits 403 {"code":"FORBIDDEN","message":"Internal endpoint"}
+/%69nternal/ledger/deposits 200 {"transactionId":"cc7bddc9-08bc-4307-8b25-a189bac738d5","result":"APPLIED","balances":{"02ca1c6f-beab-46a0-9e74-3315c8588690":100001.00}}
+SET
+100001.00
+DEBIT|1.00
+CREDIT|1.00
+payment_db rows for tx: SET
+payment_db rows for tx: 0

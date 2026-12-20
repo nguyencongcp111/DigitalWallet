@@ -20,7 +20,7 @@ public class JwtService {
     public JwtService(@Value("${app.jwt.secret}") String secret,
                       @Value("${app.jwt.ttl-minutes}") long ttlMinutes,
                       @Value("${app.jwt.issuer}") String issuer) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.key = Keys.hmacShaKeyFor(com.digitalwallet.auth.common.Secrets.require("JWT_SECRET", secret).getBytes(StandardCharsets.UTF_8));
         this.ttl = Duration.ofMinutes(ttlMinutes);
         this.issuer = issuer;
     }

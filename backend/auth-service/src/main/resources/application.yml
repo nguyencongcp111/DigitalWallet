@@ -24,12 +24,12 @@ spring:
     port: ${SMTP_PORT:1025}
 
 app:
-  internal-token: ${INTERNAL_TOKEN:change-me-dev-internal-token}
+  internal-token: ${INTERNAL_TOKEN}
   jwt:
-    secret: ${JWT_SECRET:change-me-dev-jwt-secret-at-least-32-bytes-long!!}
+    secret: ${JWT_SECRET}
     ttl-minutes: ${JWT_TTL_MINUTES:60}
     issuer: digital-wallet-auth
-  otp-pepper: ${OTP_PEPPER:change-me-dev-otp-pepper}
+  otp-pepper: ${OTP_PEPPER}
   mail-from: ${MAIL_FROM:no-reply@digital-wallet.local}
   wallet-service-url: ${WALLET_SERVICE_URL:http://localhost:8083}
   login:

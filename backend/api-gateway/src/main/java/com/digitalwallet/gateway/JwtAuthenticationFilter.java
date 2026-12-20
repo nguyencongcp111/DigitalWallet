@@ -38,7 +38,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     public JwtAuthenticationFilter(@Value("${app.jwt.secret}") String secret,
                                    @Value("${app.jwt.issuer}") String issuer) {
         this.parser = Jwts.parser()
-                .verifyWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
+                .verifyWith(Keys.hmacShaKeyFor(Secrets.require("JWT_SECRET", secret).getBytes(StandardCharsets.UTF_8)))
                 .requireIssuer(issuer)
                 .build();
     }

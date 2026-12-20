@@ -85,11 +85,20 @@ public class IdempotencyService {
 
     /** Inserts the transaction and completes the record in one DB transaction. */
     public Transaction complete(Claim claim, Transaction tx) {
+        return complete(claim, tx, () -> { });
+    }
+
+    /**
+     * Same as {@link #complete(Claim, Transaction)}, running {@code guard} first inside the same DB transaction
+     * (e.g. a locked business-limit check that must be atomic with the insert). A guard exception rolls back.
+     */
+    public Transaction complete(Claim claim, Transaction tx, Runnable guard) {
         return tt.execute(s -> {
             IdempotencyRecord r = records.lockById(claim.recordId()).orElseThrow(IdempotencyService::inProgress);
             if (r.getStatus() != IdempotencyRecord.Status.IN_PROGRESS || !r.getCreatedAt().equals(claim.claimedAt())) {
                 throw inProgress();   // another attempt took the request over
             }
+            guard.run();
             Transaction saved = txs.saveAndFlush(tx);
             r.complete(saved.getId());
             return saved;

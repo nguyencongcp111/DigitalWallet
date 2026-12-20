@@ -1,0 +1,106 @@
+{
+  "a_idor": {
+    "get_tx": [
+      404,
+      "TRANSACTION_NOT_FOUND"
+    ],
+    "verify_tx": [
+      404,
+      "TRANSACTION_NOT_FOUND"
+    ],
+    "resend_tx": [
+      404,
+      "TRANSACTION_NOT_FOUND"
+    ],
+    "cancel_tx": [
+      404,
+      "TRANSACTION_NOT_FOUND"
+    ],
+    "stepup_tx": [
+      404,
+      "TRANSACTION_NOT_FOUND"
+    ],
+    "delete_bank": [
+      404,
+      "BANK_ACCOUNT_NOT_FOUND"
+    ],
+    "default_bank": [
+      404,
+      "BANK_ACCOUNT_NOT_FOUND"
+    ],
+    "deposit_from_victim_bank": [
+      422,
+      "BANK_ACCOUNT_NOT_FOUND"
+    ],
+    "read_notification": [
+      404,
+      "NOTIFICATION_NOT_FOUND"
+    ]
+  },
+  "a_victim_tx_still": "PENDING_OTP",
+  "b_spoof": {
+    "jwt_J_plus_header_I_returns_wallet": "6974713273",
+    "J_wallet": "6974713273",
+    "no_token_with_header": 401
+  },
+  "c_jwt": {
+    "alg_none": 401,
+    "wrong_secret": 401,
+    "default_secret_wrong_issuer": 401,
+    "default_secret_expired": 401,
+    "default_secret_valid_claims": 200,
+    "forged_token_opens_victim_wallet": true
+  },
+  "d_lockout": {
+    "attacker_attempts": [
+      401,
+      401,
+      401,
+      401,
+      401
+    ],
+    "victim_correct_password": [
+      429,
+      "LOGIN_TEMPORARILY_LOCKED"
+    ]
+  },
+  "e_mass_assignment": {
+    "status": 200,
+    "db_email_verified": "f",
+    "db_email_version": "0"
+  },
+  "f_validation": {
+    "0": [
+      400,
+      "VALIDATION_ERROR"
+    ],
+    "-1000": [
+      400,
+      "VALIDATION_ERROR"
+    ],
+    "1500.5": [
+      422,
+      "INVALID_AMOUNT"
+    ],
+    "1e3": [
+      422,
+      "INSUFFICIENT_BALANCE"
+    ],
+    "1000000000000000000000000000000": [
+      422,
+      "AMOUNT_OUT_OF_RANGE"
+    ],
+    "missing_idempotency_key": [
+      401,
+      "UNAUTHENTICATED"
+    ]
+  },
+  "g_internal_via_gateway": {
+    "/auth/..;/../internal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1": 500,
+    "/auth/%2e%2e/%2e%2e/internal/accounts/f0d8e404-3430-4c21-ac17-cc90ed8899c1": 500,
+    "/wallets/..;/../internal/ledger/integrity": 500,
+    "/wallets/%2e%2e/%2e%2e/internal/ledger/integrity": 500,
+    "/wallets/..%2f..%2finternal/ledger/integrity": 400,
+    "/wallets/me/..;/../../internal/wallets/by-account/f0d8e404-3430-4c21-ac17-cc90ed8899c1": 500
+  }
+}

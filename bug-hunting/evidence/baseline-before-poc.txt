@@ -1,0 +1,17 @@
+# Baseline 2026-12-20T11:21:09+07:00
+auth.accounts: 59
+auth.non_example_test_accounts: 4
+auth.bughunter_accounts: 0
+auth.otp_challenges: INVALIDATED=21 USED=99 AVAILABLE=22 
+auth.idempotency_records: 62
+auth.notifications: 132
+payment.transactions: EXPIRED=2 CANCELLED=11 COMPLETED=67 FAILED=18 
+payment.idempotency_records: COMPLETED=54 
+payment.linked_bank_accounts: 14
+wallet.wallets: 59 sum=333100000.00
+wallet.ledger: 
+wallet.postings: 67
+wallet.ledger_totals(debit|credit): 552671000.00 | 552671000.00
+wallet.wallets_out_of_balance: 0
+wallet.unbalanced_transactions: 0
+payment.non_final_transactions: 0

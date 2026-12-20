@@ -1,0 +1,35 @@
+{
+  "tx": "7ccc3e2e-a6b4-4db2-ba32-3f5a92a09a89",
+  "wrong_before_expiry": [
+    422,
+    "OTP_INVALID"
+  ],
+  "after_310s": [
+    422,
+    "OTP_EXPIRED"
+  ],
+  "otp_after_expiry": [
+    [
+      "EXPIRED",
+      "1"
+    ]
+  ],
+  "resend": 200,
+  "old_code_after_resend": [
+    422,
+    "OTP_INVALID",
+    "Mã OTP không đúng. Bạn còn 3 lần thử"
+  ],
+  "new_code": 200,
+  "final": "COMPLETED",
+  "ledger_entries": {
+    "7ccc3e2e-a6b4-4db2-ba32-3f5a92a09a89": 2
+  },
+  "otp_final": [
+    [
+      "USED",
+      "2",
+      "1"
+    ]
+  ]
+}
