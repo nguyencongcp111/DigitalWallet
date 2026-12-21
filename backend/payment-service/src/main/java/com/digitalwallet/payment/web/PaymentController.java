@@ -26,7 +26,10 @@ public class PaymentController {
     public record DepositRequest(@NotNull UUID linkedBankAccountId, @NotNull @Positive BigDecimal amount,
                                  @Size(max = 140) String description) {}
     public record OtpRequest(@NotBlank @Pattern(regexp = "^\\d{6}$", message = "OTP gồm 6 chữ số") String otp) {}
-    public record StepUpRequest(@NotBlank String method, boolean confirmed) {}
+    /** Simulated face confirmation (design option A); any other method is rejected (audit BH-15). */
+    public record StepUpRequest(
+            @NotBlank @Pattern(regexp = "^SIMULATED_FACE$", message = "Phương thức xác thực không được hỗ trợ") String method,
+            boolean confirmed) {}
     public record LinkRequest(@NotBlank String bankCode,
                               @NotBlank @Pattern(regexp = "^\\d{6,20}$", message = "Số tài khoản gồm 6-20 chữ số") String accountNumber) {}
 

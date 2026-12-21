@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
 
 class RiskPolicyTest {
     private final PaymentProperties.Fds cfg = new PaymentProperties.Fds(2000,
-            new BigDecimal("10000000"), new BigDecimal("5000000"), 5);
+            new BigDecimal("10000000"), new BigDecimal("5000000"), 5, new BigDecimal("0.40"), new BigDecimal("0.70"),
+            new BigDecimal("1000000"));
 
     private FdsClient.EvaluationRequest req(String amount, boolean newRecipient, int perHour, String balance) {
         return new FdsClient.EvaluationRequest(UUID.randomUUID(), "TRANSFER", UUID.randomUUID(),
@@ -22,7 +23,7 @@ class RiskPolicyTest {
     @Test
     void highRiskRequiresStepUp() {
         RiskAssessment r = RiskPolicy.fromFds(new FdsClient.EvaluationResponse(UUID.randomUUID(), "EVALUATED",
-                new BigDecimal("0.82"), "HIGH", "rule-based", "1.0.0", List.of("LARGE_AMOUNT")));
+                new BigDecimal("0.82"), "HIGH", "rule-based", "1.0.0", List.of("LARGE_AMOUNT")), cfg);
         assertThat(r.stepUpRequired()).isTrue();
         assertThat(r.evaluationStatus()).isEqualTo("EVALUATED");
     }
@@ -30,7 +31,7 @@ class RiskPolicyTest {
     @Test
     void mediumRiskProceeds() {
         RiskAssessment r = RiskPolicy.fromFds(new FdsClient.EvaluationResponse(UUID.randomUUID(), "EVALUATED",
-                new BigDecimal("0.5"), "MEDIUM", "rule-based", "1.0.0", List.of()));
+                new BigDecimal("0.5"), "MEDIUM", "rule-based", "1.0.0", List.of()), cfg);
         assertThat(r.stepUpRequired()).isFalse();
     }
 

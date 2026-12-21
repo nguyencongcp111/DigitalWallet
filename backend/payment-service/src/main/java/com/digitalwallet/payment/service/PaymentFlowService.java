@@ -46,16 +46,19 @@ public class PaymentFlowService {
     private final PaymentProperties props;
     private final IdempotencyService idempotency;
     private final AccountLocks locks;
+    private final java.util.concurrent.Executor processing;
 
     /** Transfers that use (or reserve) the daily limit: everything not cancelled / expired / failed (audit BH-01). */
     static final List<TransactionStatus> DAILY_LIMIT_STATUSES = List.of(TransactionStatus.PENDING_OTP,
             TransactionStatus.OTP_VERIFIED, TransactionStatus.PENDING_STEP_UP, TransactionStatus.PROCESSING,
-            TransactionStatus.COMPLETED);
+            TransactionStatus.COMPLETED, TransactionStatus.NEEDS_REVIEW);   // money may have moved: keep it counted
 
     public PaymentFlowService(TransactionRepository txs, LinkedBankAccountRepository banks, TxStore store,
                               WalletClient wallets, AuthClient auth, RiskService risk,
                               TransactionExecutor executor, TransactionViews views, PaymentProperties props,
-                              IdempotencyService idempotency, AccountLocks locks) {
+                              IdempotencyService idempotency, AccountLocks locks,
+                              @org.springframework.beans.factory.annotation.Qualifier("txProcessingExecutor")
+                              java.util.concurrent.Executor processing) {
         this.txs = txs;
         this.banks = banks;
         this.store = store;
@@ -67,6 +70,7 @@ public class PaymentFlowService {
         this.props = props;
         this.idempotency = idempotency;
         this.locks = locks;
+        this.processing = processing;
     }
 
     // ---------------------------------------------------------------- UC01: recipient lookup
@@ -231,7 +235,7 @@ public class PaymentFlowService {
             }
             default -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng gửi lại mã");
         }
-        continueAfterOtp(txId);
+        inBackground(txId, () -> continueAfterOtp(txId));   // audit BH-08: answer now, client polls the status
         return views.of(store.get(txId), accountId);
     }
 
@@ -270,7 +274,7 @@ public class PaymentFlowService {
             return null;
         });
         if (error != null) throw error;
-        executor.execute(txId);
+        inBackground(txId, () -> executor.execute(txId));
         return views.of(store.get(txId), accountId);
     }
 
@@ -288,6 +292,21 @@ public class PaymentFlowService {
     }
 
     // ---------------------------------------------------------------- helpers
+    /** Runs risk evaluation / execution off the request thread; the reconciler recovers anything not run. */
+    private void inBackground(UUID txId, Runnable work) {
+        try {
+            processing.execute(() -> {
+                try {
+                    work.run();
+                } catch (Exception e) {
+                    log.warn("Background processing of {} failed, reconciler will retry: {}", txId, e.getMessage());
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            log.warn("Processing queue full for {}, left to the reconciler", txId);
+        }
+    }
+
     private Transaction owned(UUID accountId, UUID txId) {
         Transaction tx = store.get(txId);
         if (!tx.getInitiatorAccountId().equals(accountId)) throw TxStore.notFound();

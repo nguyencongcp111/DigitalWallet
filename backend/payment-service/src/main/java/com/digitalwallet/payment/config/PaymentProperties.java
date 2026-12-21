@@ -20,5 +20,6 @@ public record PaymentProperties(
                          int maxLinkedBankAccounts) {}
 
     public record Fds(int timeoutMs, BigDecimal fallbackStepUpAmount, BigDecimal fallbackNewRecipientAmount,
-                      int fallbackMaxTxPerHour) {}
+                      int fallbackMaxTxPerHour, BigDecimal thresholdMedium, BigDecimal thresholdHigh,
+                      BigDecimal missingBalanceStepUpAmount) {}
 }

@@ -10,16 +10,16 @@
 | 2 ✅ | BH-03 | Bỏ giá trị mặc định secret, fail-fast khi dùng giá trị mẫu; bind 8080/3000 vào `127.0.0.1`; cân nhắc RS256 | Test khởi động thiếu secret; test token ký bằng secret mẫu → 401 |
 | 3 ✅ | BH-01 | Giữ chỗ hạn mức (tính PENDING_OTP) + kiểm tra lại nguyên tử trước PROCESSING | Integration: N giao dịch pending vượt hạn mức; song song 2 xác nhận |
 
-## Giai đoạn 2 — Ngắn hạn
+## Giai đoạn 2 — Ngắn hạn — **đã khắc phục trên nhánh `fix/audit-phase2`** (quyết định: `docs/overview/update/Update_21_Dec_26.md`)
 
 | Finding | Việc cần làm | Regression test |
 |---|---|---|
-| BH-04 | Kiểm tra chặt kết quả FDS (enum không phân biệt hoa thường, score ∈ [0,1], level khớp ngưỡng); không hợp lệ ⇒ `NOT_EVALUATED` + fallback | Unit `RiskPolicy`; FDS stub trả `high`, `CRITICAL`, `LOW/0.99` |
-| BH-05 | Đánh dấu feature thiếu; fallback/step-up khi thiếu số dư cho giao dịch lớn | WalletClient stub timeout ⇒ step-up hoặc `NOT_EVALUATED` |
-| BH-06 | Rate limit theo IP + (email, IP), backoff thay vì khoá cứng | Sai từ IP A không chặn IP B |
-| BH-08 | Trả `PROCESSING` sớm (202) hoặc ngân sách timeout < gateway; frontend tải lại trạng thái khi 5xx/504 | Wallet stub chậm 15s ⇒ API < 20s |
-| BH-13 | Giới hạn số lần thực thi lại, backoff, trạng thái cần xử lý thủ công + cảnh báo | Refund stub lỗi ⇒ sau N lần chuyển trạng thái cần xử lý |
-| BH-15 | `@Size` + whitelist `method`; cắt `riskReasons` | `method` 31 ký tự ⇒ 400 |
+| ✅ BH-04 | Kiểm tra chặt kết quả FDS (enum không phân biệt hoa thường, score ∈ [0,1], level khớp ngưỡng); không hợp lệ ⇒ `NOT_EVALUATED` + fallback | Unit `RiskPolicy`; FDS stub trả `high`, `CRITICAL`, `LOW/0.99` |
+| ✅ BH-05 | Đánh dấu feature thiếu; fallback/step-up khi thiếu số dư cho giao dịch lớn | WalletClient stub timeout ⇒ step-up hoặc `NOT_EVALUATED` |
+| ✅ BH-06 | Rate limit theo IP + (email, IP), backoff thay vì khoá cứng | Sai từ IP A không chặn IP B |
+| ✅ BH-08 | Trả `PROCESSING` sớm (202) hoặc ngân sách timeout < gateway; frontend tải lại trạng thái khi 5xx/504 | Wallet stub chậm 15s ⇒ API < 20s |
+| ✅ BH-13 | Giới hạn số lần thực thi lại, backoff, trạng thái cần xử lý thủ công + cảnh báo | Refund stub lỗi ⇒ sau N lần chuyển trạng thái cần xử lý |
+| ✅ BH-15 | `@Size` + whitelist `method`; cắt `riskReasons` | `method` 31 ký tự ⇒ 400 |
 
 ## Giai đoạn 3 — Trung hạn / thiết kế
 

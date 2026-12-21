@@ -38,16 +38,17 @@ public class RiskService {
 
     public RiskAssessment assess(Transaction tx) {
         FdsClient.EvaluationRequest features = features(tx);
+        RiskAssessment a;
         try {
-            FdsClient.EvaluationResponse r = fds.evaluate(features);
-            if (r == null || r.riskLevel() == null || !"EVALUATED".equals(r.evaluationStatus())) {
-                throw new IllegalStateException("FDS returned no evaluation");
-            }
-            return RiskPolicy.fromFds(r);
+            a = RiskPolicy.fromFds(fds.evaluate(features), props.fds());
+        } catch (RiskPolicy.InvalidFdsResponse e) {
+            log.warn("Invalid FDS answer for tx {} -> treated as NOT_EVALUATED: {}", tx.getId(), e.getMessage());
+            a = RiskPolicy.fallback(features, props.fds(), "FDS_INVALID_RESPONSE");
         } catch (Exception e) {
             log.warn("FDS unavailable for tx {} -> Conditional Fail-open fallback: {}", tx.getId(), e.getMessage());
-            return RiskPolicy.fallback(features, props.fds());
+            a = RiskPolicy.fallback(features, props.fds());
         }
+        return RiskPolicy.applyMissingFeatures(a, features, props.fds());
     }
 
     FdsClient.EvaluationRequest features(Transaction tx) {

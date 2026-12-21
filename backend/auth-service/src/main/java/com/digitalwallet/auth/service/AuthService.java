@@ -38,13 +38,11 @@ public class AuthService {
     private final NotificationService notifications;
     private final StringRedisTemplate redis;
     private final TransactionTemplate tx;
-    private final int maxLoginFailures;
-    private final Duration lockDuration;
+    private final LoginThrottle loginThrottle;
 
     public AuthService(AccountRepository accounts, JwtService jwt, WalletClient walletClient, OtpChallengeService otp,
                        NotificationService notifications, StringRedisTemplate redis, PlatformTransactionManager tm,
-                       @Value("${app.login.max-failures}") int maxLoginFailures,
-                       @Value("${app.login.lock-minutes}") long lockMinutes) {
+                       LoginThrottle loginThrottle) {
         this.accounts = accounts;
         this.jwt = jwt;
         this.walletClient = walletClient;
@@ -52,8 +50,7 @@ public class AuthService {
         this.notifications = notifications;
         this.redis = redis;
         this.tx = new TransactionTemplate(tm);
-        this.maxLoginFailures = maxLoginFailures;
-        this.lockDuration = Duration.ofMinutes(lockMinutes);
+        this.loginThrottle = loginThrottle;
     }
 
     /** Creates the account and its wallet (one account owns exactly one wallet), then sends the email OTP. */
@@ -85,25 +82,21 @@ public class AuthService {
         return token(a);
     }
 
+    /** Audit BH-06: throttled per (email, client IP) with backoff, per IP and per email — see {@link LoginThrottle}. */
     @Transactional(readOnly = true)
-    public TokenResponse login(String email, String password) {
+    public TokenResponse login(String email, String password, String clientIp) {
         String normalized = normalizeEmail(email);
-        String failKey = "auth:login-fail:" + normalized;
-        String fails = redis.opsForValue().get(failKey);
-        if (fails != null && Integer.parseInt(fails) >= maxLoginFailures) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_TEMPORARILY_LOCKED",
-                    "Đăng nhập sai quá nhiều lần, vui lòng thử lại sau " + lockDuration.toMinutes() + " phút");
-        }
+        String ip = clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.trim();
+        loginThrottle.checkAllowed(normalized, ip);
         Account a = accounts.findByEmail(normalized).orElse(null);
         if (a == null || !encoder.matches(password, a.getPasswordHash())) {
-            Long n = redis.opsForValue().increment(failKey);
-            if (n != null && n == 1) redis.expire(failKey, lockDuration);
+            loginThrottle.recordFailure(normalized, ip);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng");
         }
         if (a.getStatus() != Account.Status.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Tài khoản đang bị khóa hoặc ngừng hoạt động");
         }
-        redis.delete(failKey);
+        loginThrottle.recordSuccess(normalized, ip);
         return token(a);
     }
 

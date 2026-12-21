@@ -9,18 +9,18 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
 | BH-01 | Vượt hạn mức chuyển tiền/ngày bằng các giao dịch PENDING_OTP | **High** | Cao | Confirmed → **Đã khắc phục** | Payment |
 | BH-02 | Vượt `InternalTokenFilter` bằng path parameter / percent-encoding → gọi API nội bộ, ghi có ví không qua Payment | **High** | Cao | Confirmed → **Đã khắc phục** | Auth, Wallet |
 | BH-03 | Secret mặc định (JWT, internal token, OTP pepper) được dùng thật; gateway bind `0.0.0.0` → giả mạo JWT | **High** | Cao | Confirmed → **Đã khắc phục** | Gateway, Auth, hạ tầng |
-| BH-04 | Kết quả FDS sai định dạng / mâu thuẫn bị coi là an toàn (fail-open) hoặc làm giao dịch kẹt OTP_VERIFIED | **Medium** | Cao | Confirmed (offline) + Potential | Payment |
-| BH-05 | Thiếu số dư khi chấm điểm → luật `BALANCE_DRAIN` bị bỏ qua nhưng vẫn ghi `EVALUATED` | **Medium** | Cao | Confirmed | Payment, FDS |
-| BH-06 | Khoá đăng nhập theo email → kẻ tấn công không cần xác thực khoá tài khoản nạn nhân | **Medium** | Cao | Confirmed | Auth |
+| BH-04 | Kết quả FDS sai định dạng / mâu thuẫn bị coi là an toàn (fail-open) hoặc làm giao dịch kẹt OTP_VERIFIED | **Medium** | Cao | Confirmed (offline) + Potential → **Đã khắc phục** | Payment |
+| BH-05 | Thiếu số dư khi chấm điểm → luật `BALANCE_DRAIN` bị bỏ qua nhưng vẫn ghi `EVALUATED` | **Medium** | Cao | Confirmed → **Đã khắc phục** | Payment, FDS |
+| BH-06 | Khoá đăng nhập theo email → kẻ tấn công không cần xác thực khoá tài khoản nạn nhân | **Medium** | Cao | Confirmed → **Đã khắc phục** | Auth |
 | BH-07 | Step-up chỉ là cờ `confirmed=true` do client gửi; `method` không kiểm tra | **Medium** | Cao | Confirmed (thiết kế) | Payment |
-| BH-08 | Client nhận 504 trong khi giao dịch vẫn COMPLETED (chuỗi timeout > timeout gateway) | **Low** | Cao | Confirmed | Gateway, Payment |
+| BH-08 | Client nhận 504 trong khi giao dịch vẫn COMPLETED (chuỗi timeout > timeout gateway) | **Low** | Cao | Confirmed → **Đã khắc phục** | Gateway, Payment |
 | BH-09 | Thiếu header `Idempotency-Key` trả 401 `UNAUTHENTICATED` (frontend đăng xuất người dùng) | **Low** | Cao | Confirmed | Payment, Web |
 | BH-10 | Gateway chuyển tiếp path traversal; service trả 500 + stack trace cho 404 | **Low** | Cao | Confirmed | Gateway, mọi service |
 | BH-11 | Không thu hồi JWT (không có logout server, đổi mật khẩu / email không vô hiệu token) | **Low** | Cao | Confirmed | Auth, Gateway |
 | BH-12 | OTP email cũ sau khi đổi email bị tính là lần sai của challenge mới | **Low** | Cao | Confirmed | Auth |
-| BH-13 | Giao dịch PROCESSING có thể lặp vô hạn (refund lỗi / downstream 5xx), không có giới hạn hay cảnh báo | **Low** | Trung bình | Potential | Payment |
+| BH-13 | Giao dịch PROCESSING có thể lặp vô hạn (refund lỗi / downstream 5xx), không có giới hạn hay cảnh báo | **Low** | Trung bình | Potential → **Đã khắc phục** | Payment |
 | BH-14 | Nạp tiền vẫn trừ tài khoản ngân hàng đã huỷ liên kết sau khi tạo giao dịch | **Low** | Trung bình | Potential | Payment |
-| BH-15 | Giá trị không giới hạn độ dài vào cột giới hạn (`step_up_method` 30, `risk_reasons` 1000) → 500 / kẹt | **Low** | Trung bình | Potential | Payment |
+| BH-15 | Giá trị không giới hạn độ dài vào cột giới hạn (`step_up_method` 30, `risk_reasons` 1000) → 500 / kẹt | **Low** | Trung bình | Potential → **Đã khắc phục** | Payment |
 | BH-16 | Reconciler không có khoá phân tán; ngưỡng 10s trùng read-timeout ví 10s → thực thi chồng | **Informational** | Cao | Confirmed (quan sát) | Payment |
 | BH-17 | FDS, BPS không xác thực; BPS có endpoint dev (top-up) trong cùng mạng | **Informational** | Cao | Confirmed (cấu hình) | FDS, BPS |
 | BH-18 | Dò email qua đăng ký (409 `EMAIL_EXISTS`); không giới hạn theo IP cho register/login | **Informational** | Cao | Confirmed (tĩnh) | Auth |
@@ -130,6 +130,10 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
   ngưỡng; nếu không hợp lệ → coi như `NOT_EVALUATED` và áp fallback; lấy `max(level theo score, level trả về)`.
 - **Regression test:** unit test `RiskPolicy` cho các trường hợp trên; integration test với FDS stub trả dữ liệu lỗi.
 
+- **Khắc phục (nhánh `fix/audit-phase2`):** `RiskPolicy.fromFds` đọc chặt (enum không phân biệt hoa thường, điểm ∈ [0,1],
+  mức không thấp hơn mức suy ra từ điểm 0,40/0,70); không hợp lệ ⇒ `NOT_EVALUATED` + fallback (`FDS_INVALID_RESPONSE`).
+  Unit test `RiskPolicyAuditTest` (16 trường hợp). Phần kẹt `OTP_VERIFIED` hết khả năng vì mức luôn được chuẩn hoá.
+
 ## BH-05 — Thiếu số dư khi chấm điểm → bỏ qua `BALANCE_DRAIN` nhưng vẫn ghi `EVALUATED`
 
 - **Severity:** Medium · **Confidence:** Cao · **Status:** Confirmed · **Service:** Payment, FDS
@@ -143,6 +147,10 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
   số dư lúc thực thi (Ledger đã biết số dư khi khoá ví), hoặc yêu cầu step-up cho giao dịch lớn khi thiếu số dư.
 - **Regression test:** stub WalletClient ném timeout → giao dịch 95% số dư phải `stepUpRequired=true` hoặc `NOT_EVALUATED`.
 
+- **Khắc phục:** `RiskPolicy.applyMissingFeatures` — thiếu số dư ⇒ lý do `FEATURE_MISSING_BALANCE` và step-up cho chuyển
+  tiền ≥ 1.000.000 ₫. Kiểm chứng lại PoC09 b: giao dịch 95% số dư khi Wallet chậm → `PENDING_STEP_UP`, không ghi sổ
+  (`evidence/poc09_timeouts_after_fix.json`).
+
 ## BH-06 — Khoá đăng nhập theo email → DoS tài khoản nạn nhân
 
 - **Severity:** Medium · **Confidence:** Cao · **Status:** Confirmed · **Service:** Auth
@@ -155,6 +163,10 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
   không chặn được password spraying trên nhiều email.
 - **Recommended fix:** đếm theo `(email, IP)` và theo IP; backoff tăng dần / CAPTCHA thay vì khoá cứng; thông báo cho chủ tài khoản.
 - **Regression test:** 5 lần sai từ IP A không chặn đăng nhập đúng từ IP B; vượt ngưỡng theo IP bị chặn.
+
+- **Khắc phục:** `LoginThrottle` — backoff theo (email, IP) 1, 2, 4… giây (tối đa 15'), 50 lần sai/IP/15', 100 lần sai/email/giờ;
+  gateway gắn `X-Client-IP` (chỉ tin `X-Real-IP` từ container `web`). E2E: kẻ tấn công từ IP khác bị chậm lại
+  (`401 401 401 429 429 429`), chủ tài khoản vẫn đăng nhập được.
 
 ## BH-07 — Step-up chỉ là cờ `confirmed=true` từ client
 
@@ -178,6 +190,9 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
 - **Recommended fix:** trả về sớm trạng thái `PROCESSING` (xử lý bất đồng bộ) hoặc đặt ngân sách timeout tổng < timeout
   gateway; frontend khi lỗi mạng/5xx ở bước xác nhận phải tải lại trạng thái giao dịch thay vì báo thất bại.
 - **Regression test:** Wallet stub trễ 15s → API trả 200/202 `PROCESSING` trong < 20s.
+
+- **Khắc phục:** OTP verify / step-up trả về ngay, chấm điểm + ghi sổ chạy nền (`txProcessingExecutor`), giao diện polling.
+  Kiểm chứng lại PoC09 b: Wallet bị pause → client HTTP 200 (trước: 504).
 
 ## BH-09 — Thiếu `Idempotency-Key` trả 401
 
@@ -218,6 +233,9 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
   Wallet trả 5xx kéo dài. Không tái hiện được vì cần làm ví bị khoá (sửa DB — ngoài phạm vi).
 - **Fix:** đếm lần thử, backoff, chuyển trạng thái cần xử lý thủ công + cảnh báo; metric số giao dịch PROCESSING > N phút.
 
+- **Khắc phục:** trạng thái `NEEDS_REVIEW` (migration payment V3), reconciler thử tối đa 10 lần với backoff 15s … 30',
+  log ERROR khi hết lượt. Unit test `TransactionRetryTest`. Chưa tái hiện động (cần làm Wallet từ chối kéo dài).
+
 ## BH-14 — Nạp tiền trừ tài khoản ngân hàng đã huỷ liên kết (Potential)
 
 - **File:** `TransactionExecutor.java:58-62` dùng `banks.findById` không kiểm tra `isActive()`.
@@ -231,6 +249,8 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
 - **Kịch bản:** `method` dài 31+ ký tự → lỗi DB → 500, giao dịch giữ `PENDING_STEP_UP` đến khi hết hạn; FDS trả nhiều lý do →
   lỗi DB trong `recordRisk` → kẹt `OTP_VERIFIED` (như BH-04).
 - **Fix:** `@Size(max=30)` + whitelist; cắt / chuẩn hoá `reasons`.
+
+- **Khắc phục:** `method` step-up chỉ nhận `SIMULATED_FACE` (400 nếu khác — E2E), cắt `risk_reasons`/`risk_model` theo độ dài cột.
 
 ## BH-16 — Reconciler không có khoá phân tán; thực thi chồng (Informational)
 
