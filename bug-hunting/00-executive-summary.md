@@ -51,6 +51,10 @@ BH-01 (PoC02: dừng ở 200 triệu), BH-02 (PoC08: mọi biến thể → 403)
 fail-fast khi secret yếu). Unit test mới: `InternalTokenFilterTest` (Auth, Wallet), `SecretsTest`; E2E thêm hồi quy BH-01,
 BH-02. Các finding Medium/Low còn lại giữ nguyên trạng thái — xem `06-remediation-roadmap.md`.
 
+Giai đoạn 2 (nhánh `fix/audit-phase2`): BH-04, BH-05, BH-06, BH-08, BH-13, BH-15 đã khắc phục theo các quyết định trong
+`docs/overview/update/Update_21_Dec_26.md`; E2E 91/91. Còn lại: BH-07 (step-up mô phỏng theo thiết kế), BH-09 … BH-12,
+BH-14, BH-16 … BH-19.
+
 ## Tài liệu
 
 | File | Nội dung |

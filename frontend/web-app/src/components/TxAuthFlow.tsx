@@ -119,12 +119,14 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
 
   const ok = tx.status === 'COMPLETED';
   const pending = tx.status === 'PROCESSING' || tx.status === 'OTP_VERIFIED';
+  const review = tx.status === 'NEEDS_REVIEW';
   return (
     <div className="card">
-      <div className={`result ${ok ? 'result-ok' : pending ? 'result-wait' : 'result-bad'}`}>
-        <div className="result-icon" aria-hidden>{ok ? '✓' : pending ? '…' : '!'}</div>
-        <h2>{ok ? 'Giao dịch hoàn tất' : pending ? 'Giao dịch đang được xử lý' : 'Giao dịch không thành công'}</h2>
-        {!ok && !pending && tx.failureReason && <p>{tx.failureReason}</p>}
+      <div className={`result ${ok ? 'result-ok' : pending || review ? 'result-wait' : 'result-bad'}`}>
+        <div className="result-icon" aria-hidden>{ok ? '✓' : pending || review ? '…' : '!'}</div>
+        <h2>{ok ? 'Giao dịch hoàn tất' : pending || review ? 'Giao dịch đang được xử lý' : 'Giao dịch không thành công'}</h2>
+        {review && <p>Giao dịch đang chờ bộ phận vận hành kiểm tra. Vui lòng không tạo lại giao dịch này.</p>}
+        {!ok && !pending && !review && tx.failureReason && <p>{tx.failureReason}</p>}
         {pending && <p className="muted">Hệ thống đang chờ kết quả, trang sẽ tự cập nhật.</p>}
       </div>
       <TxSummary tx={tx} />

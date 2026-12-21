@@ -40,8 +40,14 @@ app:
     fallback-step-up-amount: 10000000
     fallback-new-recipient-amount: 5000000
     fallback-max-tx-per-hour: 5
+    # Same thresholds as the FDS: an answer whose level is lower than its score implies is raised (audit BH-04).
+    threshold-medium: 0.40
+    threshold-high: 0.70
+    # Sender balance unavailable when scoring a transfer -> step-up from this amount (audit BH-05).
+    missing-balance-step-up-amount: 1000000
   reconciler:
     interval-ms: 15000
+    max-attempts: 10                    # then NEEDS_REVIEW (audit BH-13); backoff 15s, 30s, 60s … capped at 30 min
 
 management:
   endpoints:

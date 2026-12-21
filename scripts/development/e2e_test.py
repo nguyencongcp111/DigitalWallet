@@ -11,6 +11,7 @@ import json
 import os
 import random
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -39,6 +40,8 @@ def env_value(name):
 
 
 INTERNAL_TOKEN = env_value("INTERNAL_TOKEN")
+# Password of the throwaway test accounts: random per run (no credential literal in the repo), or E2E_PASSWORD.
+TEST_PASSWORD = os.getenv("E2E_PASSWORD") or "E2e-" + secrets.token_urlsafe(16)
 
 passed = 0
 
@@ -105,7 +108,7 @@ def wait_mail_count(query, n, timeout=20):
 def register(name):
     email = f"e2e.{uuid.uuid4().hex[:10]}@example.test"
     s, r = call("POST", "/api/auth/register", {
-        "fullName": name, "dob": "1999-05-20", "email": email, "phoneNumber": "0901234567", "password": "Passw0rd!"})
+        "fullName": name, "dob": "1999-05-20", "email": email, "phoneNumber": "0901234567", "password": TEST_PASSWORD})
     check(s == 201, f"register {name} ({email})")
     return {"email": email, "token": r["accessToken"], "name": name}
 
@@ -127,14 +130,17 @@ def create_and_confirm(user, path, body, otp=True, wrong_first=False):
         s2, r2 = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": bad}, token=user["token"])
         check(s2 == 422 and r2["code"] == "OTP_INVALID", "wrong OTP rejected with remaining attempts")
     s, tx = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": code}, token=user["token"])
+    if s == 200:   # audit BH-08: risk evaluation / execution run in the background; wait for the outcome
+        tx = wait_final(user, tx["transactionId"])
     return s, tx, key
 
 
-def wait_final(user, tx_id, timeout=30):
+def wait_final(user, tx_id, timeout=30,
+               until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED", "PENDING_STEP_UP", "NEEDS_REVIEW")):
     deadline = time.time() + timeout
     while time.time() < deadline:
         _, tx = call("GET", f"/api/transactions/{tx_id}", token=user["token"])
-        if tx["status"] in ("COMPLETED", "FAILED", "CANCELLED", "EXPIRED", "PENDING_STEP_UP"):
+        if tx["status"] in until:
             return tx
         time.sleep(1)
     return tx
@@ -222,9 +228,9 @@ def main():
     check("PROFILE_UPDATED" in types and n["items"][0]["action"] == "VERIFY_EMAIL", "UC10 notifications created")
     s, me = call("POST", "/api/auth/verify-email", {"code": mail_code(new_email)}, token=b["token"])
     check(s == 200 and me["emailVerified"], "new email verified with OTP sent to the new address")
-    s, _ = call("POST", "/api/auth/login", {"email": b["email"], "password": "Passw0rd!"})
+    s, _ = call("POST", "/api/auth/login", {"email": b["email"], "password": TEST_PASSWORD})
     check(s == 401, "old email can no longer log in")
-    s, r = call("POST", "/api/auth/login", {"email": new_email, "password": "Passw0rd!"})
+    s, r = call("POST", "/api/auth/login", {"email": new_email, "password": TEST_PASSWORD})
     check(s == 200, "login with the new email")
     b["email"] = new_email
 
@@ -364,8 +370,9 @@ def main():
     check(tx["status"] == "PENDING_STEP_UP" and tx["risk"]["riskLevel"] == "HIGH",
           f"20,000,000 to new recipient from new account -> HIGH ({tx['risk']['reasons']})")
     before = balance(a)
-    s, tx = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
-                 {"method": "SIMULATED_FACE", "confirmed": True}, token=a["token"])
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
+                {"method": "SIMULATED_FACE", "confirmed": True}, token=a["token"])
+    tx = wait_final(a, tx["transactionId"], until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED", "NEEDS_REVIEW"))
     check(s == 200 and tx["status"] == "COMPLETED" and tx["stepUpMethod"] == "SIMULATED_FACE", "step-up -> completed")
     check(balance(a) == before - 20000000, "balance debited after step-up")
 
@@ -445,6 +452,29 @@ def main():
     out = subprocess.run(["docker", "compose", "exec", "-T", "fraud-detection-service", "python", "-c", probe],
                          cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60).stdout.split()
     check(out == ["403"] * 5, f"path-parameter / percent-encoded /internal URIs -> 403 ({out})")
+
+    print("== Audit regression BH-06: login throttling is per (email, client IP), not a lock on the account")
+    attack = (
+        "import json,urllib.request,urllib.error,sys\n"
+        "def login(pw):\n"
+        "    req=urllib.request.Request('http://api-gateway:8080/api/auth/login',data=json.dumps({'email':sys.argv[1],'password':pw}).encode(),"
+        "headers={'Content-Type':'application/json','X-Client-IP':'1.2.3.4','X-Real-IP':'1.2.3.4'})\n"
+        "    try: return urllib.request.urlopen(req,timeout=10).status\n"
+        "    except urllib.error.HTTPError as x: return x.code\n"
+        "print(' '.join(str(login('wrong-password')) for _ in range(6)))\n"
+        "print(login(sys.argv[2]))\n")
+    out = subprocess.run(["docker", "compose", "exec", "-T", "fraud-detection-service", "python", "-c", attack,
+                          e["email"], TEST_PASSWORD], cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60).stdout.split("\n")
+    check(out[0].split()[:2] == ["401", "401"] and out[0].split()[-1] == "429",
+          f"attacker (other IP) is slowed down after repeated failures ({out[0]})")
+    check(out[1].strip() == "429", "attacker source keeps waiting even with the right password (no oracle)")
+    s, _ = call("POST", "/api/auth/login", {"email": e["email"], "password": TEST_PASSWORD})
+    check(s == 200, "the owner on another IP can still log in (no account lockout)")
+
+    print("== Audit regression BH-15: step-up method is whitelisted")
+    s, r = call("POST", f"/api/transactions/{uuid.uuid4()}/step-up", {"method": "X" * 40, "confirmed": True},
+                token=e["token"])
+    check(s == 400 and r["code"] == "VALIDATION_ERROR", "unknown / oversized step-up method -> 400")
 
     print("== Ledger reconciliation")
     for u in (a, b, c, d, e):

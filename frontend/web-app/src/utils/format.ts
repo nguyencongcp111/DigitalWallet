@@ -18,6 +18,7 @@ export const STATUS_LABEL: Record<TxStatus, string> = {
   FAILED: 'Thất bại',
   CANCELLED: 'Đã hủy',
   EXPIRED: 'Hết hạn',
+  NEEDS_REVIEW: 'Đang xử lý (chờ kiểm tra)',
 };
 
 export const statusTone = (s: TxStatus) =>

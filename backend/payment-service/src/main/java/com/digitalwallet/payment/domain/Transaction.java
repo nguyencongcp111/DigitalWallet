@@ -49,6 +49,11 @@ public class Transaction {
     private UUID otpRequestKey = UUID.randomUUID();
     @Column(name = "otp_sent_at")
     private Instant otpSentAt;
+    /** Automatic re-executions by the reconciler (audit BH-13). */
+    @Column(name = "processing_attempts", nullable = false)
+    private int processingAttempts;
+    @Column(name = "next_attempt_at")
+    private Instant nextAttemptAt;
     @Column(name = "evaluation_status")
     private String evaluationStatus;
     @Column(name = "risk_score", precision = 5, scale = 4)
@@ -145,8 +150,8 @@ public class Transaction {
         this.evaluationStatus = evaluationStatus;
         this.riskScore = score;
         this.riskLevel = level;
-        this.riskReasons = reasons;
-        this.riskModel = model;
+        this.riskReasons = truncate(reasons, 1000);   // column limits (audit BH-15)
+        this.riskModel = truncate(model, 100);
         this.stepUpRequired = stepUp;
         touch();
     }
@@ -160,6 +165,35 @@ public class Transaction {
     public void recordBankReference(String ref) { this.bankReference = ref; touch(); }
 
     public void touch() { this.updatedAt = Instant.now(); }
+
+    /**
+     * Records one reconciler retry. Returns false (and moves to NEEDS_REVIEW) when {@code maxAttempts} is reached;
+     * otherwise schedules the next attempt with exponential backoff.
+     */
+    public boolean registerRetry(int maxAttempts, java.time.Duration base, java.time.Duration cap, Instant now) {
+        processingAttempts++;
+        if (processingAttempts >= maxAttempts) {
+            status = TransactionStatus.NEEDS_REVIEW;
+            failureCode = "RETRIES_EXHAUSTED";
+            failureReason = "Đã thử xử lý tự động " + processingAttempts + " lần, cần kiểm tra thủ công";
+            nextAttemptAt = null;
+            touch();
+            return false;
+        }
+        long factor = 1L << Math.min(processingAttempts - 1, 20);
+        java.time.Duration delay = base.multipliedBy(factor);
+        nextAttemptAt = now.plus(delay.compareTo(cap) > 0 ? cap : delay);
+        touch();
+        return true;
+    }
+
+    public boolean isDueForRetry(Instant now) { return nextAttemptAt == null || !nextAttemptAt.isAfter(now); }
+    public int getProcessingAttempts() { return processingAttempts; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
+
+    private static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
 
     public boolean isExpired(int expiryMinutes) {
         return createdAt.plusSeconds(expiryMinutes * 60L).isBefore(Instant.now());

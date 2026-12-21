@@ -34,7 +34,8 @@ export type TxStatus =
   | 'COMPLETED'
   | 'FAILED'
   | 'CANCELLED'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  | 'NEEDS_REVIEW';
 
 export interface Transaction {
   transactionId: string;

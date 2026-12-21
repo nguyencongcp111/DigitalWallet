@@ -31,12 +31,14 @@ import reactor.core.publisher.Mono;
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final Set<String> PUBLIC_POST = Set.of("/api/auth/register", "/api/auth/login");
-    private static final Set<String> STRIPPED = Set.of("X-Account-Id", "X-Account-Email", "X-Internal-Token");
+    private static final Set<String> STRIPPED = Set.of("X-Account-Id", "X-Account-Email", "X-Internal-Token", "X-Client-IP");
 
     private final JwtParser parser;
+    private final ClientIpResolver clientIp;
 
     public JwtAuthenticationFilter(@Value("${app.jwt.secret}") String secret,
-                                   @Value("${app.jwt.issuer}") String issuer) {
+                                   @Value("${app.jwt.issuer}") String issuer, ClientIpResolver clientIp) {
+        this.clientIp = clientIp;
         this.parser = Jwts.parser()
                 .verifyWith(Keys.hmacShaKeyFor(Secrets.require("JWT_SECRET", secret).getBytes(StandardCharsets.UTF_8)))
                 .requireIssuer(issuer)
@@ -48,7 +50,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         ServerHttpRequest req = exchange.getRequest();
         String path = req.getPath().value();
 
-        ServerHttpRequest.Builder builder = req.mutate().headers(h -> STRIPPED.forEach(h::remove));
+        String ip = clientIp.resolve(req);   // audit BH-06: trusted client IP for login rate limiting
+        ServerHttpRequest.Builder builder = req.mutate().headers(h -> {
+            STRIPPED.forEach(h::remove);
+            h.set("X-Client-IP", ip);
+        });
 
         boolean isPublic = req.getMethod() == HttpMethod.OPTIONS
                 || (req.getMethod() == HttpMethod.POST && PUBLIC_POST.contains(path));

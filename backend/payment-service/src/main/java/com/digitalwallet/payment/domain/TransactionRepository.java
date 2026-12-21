@@ -47,5 +47,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     List<Transaction> findTop50ByStatusAndUpdatedAtBefore(TransactionStatus status, Instant before);
 
+    /** PROCESSING transactions whose retry backoff has elapsed (audit BH-13), oldest first. */
+    @Query("""
+        select t from Transaction t
+        where t.status = com.digitalwallet.payment.domain.TransactionStatus.PROCESSING and t.updatedAt < :before
+          and (t.nextAttemptAt is null or t.nextAttemptAt <= :now)
+        order by t.updatedAt""")
+    List<Transaction> findProcessingDueForRetry(@Param("before") Instant before, @Param("now") Instant now,
+                                                org.springframework.data.domain.Pageable page);
+
     List<Transaction> findTop100ByStatusInAndCreatedAtBefore(Collection<TransactionStatus> statuses, Instant before);
 }

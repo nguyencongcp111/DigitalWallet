@@ -43,8 +43,9 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthService.TokenResponse login(@Valid @RequestBody LoginRequest r) {
-        return auth.login(r.email(), r.password());
+    public AuthService.TokenResponse login(@Valid @RequestBody LoginRequest r,
+                                           @RequestHeader(value = "X-Client-IP", required = false) String clientIp) {
+        return auth.login(r.email(), r.password(), clientIp);   // X-Client-IP is set by the gateway only
     }
 
     // UC06

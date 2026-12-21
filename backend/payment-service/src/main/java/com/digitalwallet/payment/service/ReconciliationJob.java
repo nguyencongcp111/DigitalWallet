@@ -27,9 +27,15 @@ public class ReconciliationJob {
     private final PaymentFlowService flow;
     private final TxStore store;
     private final PaymentProperties props;
+    private final int maxAttempts;
+
+    static final Duration RETRY_BASE = Duration.ofSeconds(15);
+    static final Duration RETRY_CAP = Duration.ofMinutes(30);
 
     public ReconciliationJob(TransactionRepository txs, TransactionExecutor executor, PaymentFlowService flow,
-                             TxStore store, PaymentProperties props) {
+                             TxStore store, PaymentProperties props,
+                             @org.springframework.beans.factory.annotation.Value("${app.reconciler.max-attempts:10}") int maxAttempts) {
+        this.maxAttempts = maxAttempts;
         this.txs = txs;
         this.executor = executor;
         this.flow = flow;
@@ -40,10 +46,17 @@ public class ReconciliationJob {
     @Scheduled(fixedDelayString = "${app.reconciler.interval-ms}", initialDelay = 10000)
     public void run() {
         Instant now = Instant.now();
-        for (Transaction t : txs.findTop50ByStatusAndUpdatedAtBefore(TransactionStatus.PROCESSING, now.minusSeconds(10))) {
+        // PROCESSING with an unknown outcome: bounded retries with backoff, then NEEDS_REVIEW (audit BH-13).
+        for (Transaction t : txs.findProcessingDueForRetry(now.minusSeconds(10), now,
+                org.springframework.data.domain.PageRequest.of(0, 50))) {
             safely(t, () -> {
-                store.withLock(t.getId(), x -> { x.touch(); return null; });
-                executor.execute(t.getId());
+                Boolean retry = store.withLock(t.getId(), x -> x.getStatus() == TransactionStatus.PROCESSING
+                        && x.isDueForRetry(now) && x.registerRetry(maxAttempts, RETRY_BASE, RETRY_CAP, now));
+                if (Boolean.TRUE.equals(retry)) {
+                    executor.execute(t.getId());
+                } else if (store.get(t.getId()).getStatus() == TransactionStatus.NEEDS_REVIEW) {
+                    log.error("Transaction {} needs manual review: {} automatic attempts failed", t.getId(), maxAttempts);
+                }
             });
         }
         for (Transaction t : txs.findTop50ByStatusAndUpdatedAtBefore(TransactionStatus.OTP_VERIFIED, now.minusSeconds(30))) {

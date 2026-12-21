@@ -96,6 +96,11 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Đổi email (UC10) | Đổi ngay: email mới → `email_verified=false`, `accounts.email_version++`, **mọi OTP còn hiệu lực bị `INVALIDATED`** (cả OTP giao dịch). Mỗi OTP mang `email_version`; tạo/xác thực OTP và đổi email đều khoá dòng Account nên không thể chen ngang. Giao dịch đang chờ phải bấm "Gửi lại mã" để nhận OTP ở email mới (số lần sai được giữ nguyên) |
 | Idempotency | Client → Payment: bảng `idempotency_records` (payment_db), unique `(account_id, idempotency_key)`, lưu `request_hash` (số tiền chuẩn hoá) → cùng key khác nội dung trả 409; `IN_PROGRESS` quá 60s được tiếp quản; lỗi kiểm tra thì xoá record để thử lại bằng key cũ. Payment → Auth: `transactions.otp_request_key` + bảng `idempotency_records` (auth_db, unique `(caller_service, idempotency_key)`) lưu câu trả lời nên thử lại không gửi email lần hai. Gửi lại OTP là request mới với key mới. Auth không phản hồi → giao dịch vẫn `PENDING_OTP` (chưa có OTP), thử lại bằng key cũ hoặc bấm "Gửi lại mã"; Auth từ chối hẳn (vd. vượt 20 OTP/giờ) → giao dịch `FAILED` (`OTP_UNAVAILABLE`). Bản ghi hết hạn sau 24h |
 | Thông báo | Bảng `notifications` trong auth_db: đổi thông tin, nhắc xác thực email (nhấn → mở form OTP), xác thực thành công |
+| Hạn mức ngày (audit BH-01) | Giao dịch đang chờ giữ chỗ hạn mức; kiểm tra dưới advisory lock theo tài khoản trong cùng DB transaction với insert |
+| Kết quả FDS (BH-04, BH-05) | Chỉ nhận `LOW/MEDIUM/HIGH` + điểm trong [0,1], mức không thấp hơn mức suy ra từ điểm; lỗi ⇒ `NOT_EVALUATED` + fallback. Thiếu số dư ⇒ step-up cho chuyển ≥ 1 triệu |
+| Đăng nhập (BH-06) | Backoff theo (email, IP) 1, 2, 4… giây (tối đa 15'), 50 lần sai/IP/15', 100 lần sai/email/giờ; IP do gateway xác định |
+| Xử lý nền (BH-08) | OTP verify / step-up trả ngay, chấm điểm + ghi sổ chạy nền; client polling trạng thái |
+| Thử lại (BH-13) | Reconciler thử tối đa 10 lần với backoff (15s … 30'), sau đó `NEEDS_REVIEW` cần xử lý thủ công |
 | Hạn mức | Chuyển: 1.000 ₫ – 50 triệu/giao dịch, 200 triệu/ngày; Nạp: 10.000 ₫ – 100 triệu; phí chuyển 0 ₫ (cấu hình được) |
 | Trạng thái Transaction | `PENDING_OTP → OTP_VERIFIED → (PENDING_STEP_UP →) PROCESSING → COMPLETED/FAILED`, hoặc `CANCELLED`/`EXPIRED` (15 phút) |
 | Định danh đăng nhập | Email (hiển thị làm "Username") |
