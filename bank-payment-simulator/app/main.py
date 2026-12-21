@@ -13,11 +13,12 @@ import unicodedata
 import uuid
 from decimal import Decimal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import store
+from app.security import require_service_token  # audit BH-17
 
 app = FastAPI(title="Bank Payment Simulator", version="1.0.0")
 
@@ -87,12 +88,12 @@ def health():
     return {"status": "UP"}
 
 
-@app.get("/api/v1/banks")
+@app.get("/api/v1/banks", dependencies=[Depends(require_service_token)])
 def banks():
     return [{"bankCode": k, "bankName": v} for k, v in BANKS.items()]
 
 
-@app.post("/api/v1/account-links")
+@app.post("/api/v1/account-links", dependencies=[Depends(require_service_token)])
 def request_link(req: LinkRequest):
     """Bank-side confirmation of a wallet link request (UC09)."""
     code = req.bankCode.upper()
@@ -118,7 +119,7 @@ def request_link(req: LinkRequest):
     return {"status": "APPROVED", "bankName": bank_name, "accountHolderName": holder, "linkReference": ref}
 
 
-@app.post("/api/v1/payments")
+@app.post("/api/v1/payments", dependencies=[Depends(require_service_token)])
 def charge(req: PaymentRequest):
     """Debit the bank account in favour of the wallet. Idempotent on paymentRequestId."""
     pid = str(req.paymentRequestId)
@@ -155,7 +156,7 @@ def charge(req: PaymentRequest):
     return payment_view(row)
 
 
-@app.get("/api/v1/payments/{payment_request_id}")
+@app.get("/api/v1/payments/{payment_request_id}", dependencies=[Depends(require_service_token)])
 def get_payment(payment_request_id: uuid.UUID):
     row = store.connection().execute("SELECT * FROM payments WHERE payment_request_id=?",
                                      (str(payment_request_id),)).fetchone()
@@ -164,7 +165,7 @@ def get_payment(payment_request_id: uuid.UUID):
     return payment_view(row)
 
 
-@app.post("/api/v1/payments/{payment_request_id}/refund")
+@app.post("/api/v1/payments/{payment_request_id}/refund", dependencies=[Depends(require_service_token)])
 def refund(payment_request_id: uuid.UUID):
     pid = str(payment_request_id)
     with store.tx() as c:
@@ -181,7 +182,7 @@ def refund(payment_request_id: uuid.UUID):
 
 
 # ---- simulator console helpers (development only) -----------------------------------------
-@app.get("/api/v1/accounts/{bank_code}/{account_number}")
+@app.get("/api/v1/accounts/{bank_code}/{account_number}", dependencies=[Depends(require_service_token)])
 def account(bank_code: str, account_number: str):
     row = store.connection().execute("SELECT * FROM bank_accounts WHERE bank_code=? AND account_number=?",
                                      (bank_code.upper(), account_number)).fetchone()
@@ -191,7 +192,7 @@ def account(bank_code: str, account_number: str):
             "holderName": row["holder_name"], "balance": row["balance"]}
 
 
-@app.post("/api/v1/accounts/{bank_code}/{account_number}/top-up")
+@app.post("/api/v1/accounts/{bank_code}/{account_number}/top-up", dependencies=[Depends(require_service_token)])
 def top_up(bank_code: str, account_number: str, req: TopUpRequest):
     with store.tx() as c:
         n = c.execute("UPDATE bank_accounts SET balance = balance + ? WHERE bank_code=? AND account_number=?",

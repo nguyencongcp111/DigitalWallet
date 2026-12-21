@@ -13,7 +13,8 @@ public record PaymentProperties(
         int transactionExpiryMinutes,
         Fds fds) {
 
-    public record Services(String authUrl, String walletUrl, String fdsUrl, String bpsUrl) {}
+    public record Services(String authUrl, String walletUrl, String fdsUrl, String bpsUrl, String fdsToken,
+                           String bpsToken) {}
 
     public record Limits(BigDecimal transferMin, BigDecimal transferMax, BigDecimal transferDailyMax,
                          BigDecimal transferFee, BigDecimal depositMin, BigDecimal depositMax,

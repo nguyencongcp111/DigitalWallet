@@ -12,19 +12,23 @@ Không có password, OTP, token hay secret thật trong tài liệu này (secret
 | BH-04 | Kết quả FDS sai định dạng / mâu thuẫn bị coi là an toàn (fail-open) hoặc làm giao dịch kẹt OTP_VERIFIED | **Medium** | Cao | Confirmed (offline) + Potential → **Đã khắc phục** | Payment |
 | BH-05 | Thiếu số dư khi chấm điểm → luật `BALANCE_DRAIN` bị bỏ qua nhưng vẫn ghi `EVALUATED` | **Medium** | Cao | Confirmed → **Đã khắc phục** | Payment, FDS |
 | BH-06 | Khoá đăng nhập theo email → kẻ tấn công không cần xác thực khoá tài khoản nạn nhân | **Medium** | Cao | Confirmed → **Đã khắc phục** | Auth |
-| BH-07 | Step-up chỉ là cờ `confirmed=true` do client gửi; `method` không kiểm tra | **Medium** | Cao | Confirmed (thiết kế) | Payment |
+| BH-07 | Step-up chỉ là cờ `confirmed=true` do client gửi; `method` không kiểm tra | **Medium** | Cao | Confirmed (thiết kế) → **Đã khắc phục** | Payment |
 | BH-08 | Client nhận 504 trong khi giao dịch vẫn COMPLETED (chuỗi timeout > timeout gateway) | **Low** | Cao | Confirmed → **Đã khắc phục** | Gateway, Payment |
-| BH-09 | Thiếu header `Idempotency-Key` trả 401 `UNAUTHENTICATED` (frontend đăng xuất người dùng) | **Low** | Cao | Confirmed | Payment, Web |
-| BH-10 | Gateway chuyển tiếp path traversal; service trả 500 + stack trace cho 404 | **Low** | Cao | Confirmed | Gateway, mọi service |
-| BH-11 | Không thu hồi JWT (không có logout server, đổi mật khẩu / email không vô hiệu token) | **Low** | Cao | Confirmed | Auth, Gateway |
-| BH-12 | OTP email cũ sau khi đổi email bị tính là lần sai của challenge mới | **Low** | Cao | Confirmed | Auth |
+| BH-09 | Thiếu header `Idempotency-Key` trả 401 `UNAUTHENTICATED` (frontend đăng xuất người dùng) | **Low** | Cao | Confirmed → **Đã khắc phục** | Payment, Web |
+| BH-10 | Gateway chuyển tiếp path traversal; service trả 500 + stack trace cho 404 | **Low** | Cao | Confirmed → **Đã khắc phục** | Gateway, mọi service |
+| BH-11 | Không thu hồi JWT (không có logout server, đổi mật khẩu / email không vô hiệu token) | **Low** | Cao | Confirmed → **Đã khắc phục** | Auth, Gateway |
+| BH-12 | OTP email cũ sau khi đổi email bị tính là lần sai của challenge mới | **Low** | Cao | Confirmed → **Đã khắc phục** | Auth |
 | BH-13 | Giao dịch PROCESSING có thể lặp vô hạn (refund lỗi / downstream 5xx), không có giới hạn hay cảnh báo | **Low** | Trung bình | Potential → **Đã khắc phục** | Payment |
-| BH-14 | Nạp tiền vẫn trừ tài khoản ngân hàng đã huỷ liên kết sau khi tạo giao dịch | **Low** | Trung bình | Potential | Payment |
+| BH-14 | Nạp tiền vẫn trừ tài khoản ngân hàng đã huỷ liên kết sau khi tạo giao dịch | **Low** | Trung bình | Potential → **Đã khắc phục** | Payment |
 | BH-15 | Giá trị không giới hạn độ dài vào cột giới hạn (`step_up_method` 30, `risk_reasons` 1000) → 500 / kẹt | **Low** | Trung bình | Potential → **Đã khắc phục** | Payment |
-| BH-16 | Reconciler không có khoá phân tán; ngưỡng 10s trùng read-timeout ví 10s → thực thi chồng | **Informational** | Cao | Confirmed (quan sát) | Payment |
-| BH-17 | FDS, BPS không xác thực; BPS có endpoint dev (top-up) trong cùng mạng | **Informational** | Cao | Confirmed (cấu hình) | FDS, BPS |
-| BH-18 | Dò email qua đăng ký (409 `EMAIL_EXISTS`); không giới hạn theo IP cho register/login | **Informational** | Cao | Confirmed (tĩnh) | Auth |
-| BH-19 | Khác biệt tài liệu ↔ code (logout, FDS database, OTP tự gửi, không yêu cầu email đã xác minh để giao dịch) | **Informational** | Cao | Confirmed (tĩnh) | — |
+| BH-16 | Reconciler không có khoá phân tán; ngưỡng 10s trùng read-timeout ví 10s → thực thi chồng | **Informational** | Cao | Confirmed (quan sát) → **Đã khắc phục** | Payment |
+| BH-17 | FDS, BPS không xác thực; BPS có endpoint dev (top-up) trong cùng mạng | **Informational** | Cao | Confirmed (cấu hình) → **Đã khắc phục** | FDS, BPS |
+| BH-18 | Dò email qua đăng ký (409 `EMAIL_EXISTS`); không giới hạn theo IP cho register/login | **Informational** | Cao | Confirmed (tĩnh) → **Đã khắc phục** | Auth |
+| BH-19 | Khác biệt tài liệu ↔ code (logout, FDS database, OTP tự gửi, không yêu cầu email đã xác minh để giao dịch) | **Informational** | Cao | Confirmed (tĩnh) → **Đã khắc phục** | — |
+
+**Giai đoạn 3 (nhánh `fix/audit-phase3`)** — BH-07 (step-up bằng mật khẩu), BH-09, BH-10, BH-11 (logout + thu hồi token),
+BH-12, BH-14, BH-16, BH-17 (token dịch vụ FDS/BPS), BH-18 (giới hạn đăng ký theo IP), BH-19 (bắt buộc email đã xác minh):
+đã khắc phục theo `docs/overview/update/Update_21_Dec_26.md` §8; E2E 109/109 với hồi quy cho từng finding.
 
 ---
 

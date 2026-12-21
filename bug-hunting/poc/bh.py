@@ -140,7 +140,7 @@ class User:
         return float(w["balance"])
 
 
-def register(label):
+def register(label, verify=True):
     email = f"bughunter_user_{label.lower()}.{RUN}@example.test"
     s, r = call("POST", "/auth/register", {"fullName": f"BUGHUNTER_USER_{label}", "dob": "1990-01-01",
                                           "email": email, "phoneNumber": "0900000000", "password": PASSWORD})
@@ -148,6 +148,8 @@ def register(label):
         raise RuntimeError(f"register {label}: {s} {r}")
     u = User(label, email, r["accessToken"], r["account"]["accountId"])
     u.refresh_wallet()
+    if verify:   # audit BH-19: an unverified email cannot transact
+        call("POST", "/auth/verify-email", {"code": mail_code(email)}, token=u.token)
     record("account", u.account_id, f"BUGHUNTER_USER_{label}", email=email, wallet_id=u.wallet_id,
            wallet_number=u.wallet_number)
     return u
@@ -180,8 +182,8 @@ def confirm(u, tx, label):
     s, r = call("POST", f"/transactions/{tx['transactionId']}/otp/verify", {"otp": code}, token=u.token)
     t = wait_final(u, tx["transactionId"])
     if t["status"] == "PENDING_STEP_UP":
-        call("POST", f"/transactions/{tx['transactionId']}/step-up", {"method": "SIMULATED_FACE", "confirmed": True},
-             token=u.token)
+        call("POST", f"/transactions/{tx['transactionId']}/step-up", {"method": "PASSWORD", "password": PASSWORD},
+             token=u.token)   # audit BH-07: password step-up
         t = wait_final(u, tx["transactionId"], until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED"))
     return t
 

@@ -101,6 +101,10 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Đăng nhập (BH-06) | Backoff theo (email, IP) 1, 2, 4… giây (tối đa 15'), 50 lần sai/IP/15', 100 lần sai/email/giờ; IP do gateway xác định |
 | Xử lý nền (BH-08) | OTP verify / step-up trả ngay, chấm điểm + ghi sổ chạy nền; client polling trạng thái |
 | Thử lại (BH-13) | Reconciler thử tối đa 10 lần với backoff (15s … 30'), sau đó `NEEDS_REVIEW` cần xử lý thủ công |
+| Step-up (BH-07) | Giao dịch HIGH: nhập lại mật khẩu (`method: PASSWORD`), Auth kiểm tra BCrypt có chống dò — thay phương án mô phỏng khuôn mặt |
+| Phiên đăng nhập (BH-11) | JWT có `jti` + `tv`; logout / đổi mật khẩu / đổi email thu hồi token qua Redis, gateway kiểm tra mỗi request |
+| Email (BH-19) | Phải xác minh email trước khi chuyển / nạp tiền; OTP giao dịch chỉ gửi tới email đã xác minh |
+| Dịch vụ nội bộ (BH-17) | FDS / BPS yêu cầu `X-Service-Token` (`FDS_TOKEN`, `BPS_TOKEN` trong `infrastructure/.env`) |
 | Hạn mức | Chuyển: 1.000 ₫ – 50 triệu/giao dịch, 200 triệu/ngày; Nạp: 10.000 ₫ – 100 triệu; phí chuyển 0 ₫ (cấu hình được) |
 | Trạng thái Transaction | `PENDING_OTP → OTP_VERIFIED → (PENDING_STEP_UP →) PROCESSING → COMPLETED/FAILED`, hoặc `CANCELLED`/`EXPIRED` (15 phút) |
 | Định danh đăng nhập | Email (hiển thị làm "Username") |

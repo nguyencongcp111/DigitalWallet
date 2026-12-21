@@ -34,6 +34,19 @@ public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, UUID
                                       @Param("referenceType") OtpChallenge.ReferenceType referenceType,
                                       @Param("referenceId") String referenceId);
 
+    /** Challenges of the same business object issued for previous email versions, newest first (audit BH-12). */
+    @Query("""
+        select c from OtpChallenge c
+        where c.accountId = :accountId and c.purpose = :purpose
+          and c.referenceType = :referenceType and c.referenceId = :referenceId and c.emailVersion < :emailVersion
+        order by c.createdAt desc""")
+    List<OtpChallenge> findOlderVersions(@Param("accountId") UUID accountId,
+                                         @Param("purpose") OtpChallenge.Purpose purpose,
+                                         @Param("referenceType") OtpChallenge.ReferenceType referenceType,
+                                         @Param("referenceId") String referenceId,
+                                         @Param("emailVersion") int emailVersion,
+                                         org.springframework.data.domain.Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         select c from OtpChallenge c

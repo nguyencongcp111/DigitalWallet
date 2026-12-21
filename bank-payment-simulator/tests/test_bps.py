@@ -2,12 +2,21 @@ import os
 import uuid
 
 os.environ["BPS_DB_PATH"] = ":memory:"
+os.environ.setdefault("BPS_TOKEN", "test-bps-token-0123456789abcdefghijklmnop")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app, normalize_name  # noqa: E402
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Service-Token": os.environ["BPS_TOKEN"]})
+
+
+def test_requires_service_token():  # audit BH-17
+    anonymous = TestClient(app)
+    assert anonymous.get("/health").status_code == 200
+    r = anonymous.post("/api/v1/payments", json={"paymentRequestId": str(uuid.uuid4()), "bankCode": "VCB",
+                                                 "accountNumber": "123456", "amount": 1})
+    assert r.status_code == 401 and r.json()["code"] == "UNAUTHENTICATED"
 
 
 def link(number, name="Nguyễn Văn Đức"):

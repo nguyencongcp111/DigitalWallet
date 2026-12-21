@@ -60,6 +60,10 @@ public class TransactionExecutor {
             fail(tx.getId(), "BANK_ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản ngân hàng liên kết");
             return;
         }
+        if (!bank.isActive() && tx.getBankReference() == null) {   // audit BH-14: unlinked before the bank was charged
+            fail(tx.getId(), "BANK_ACCOUNT_UNLINKED", "Tài khoản ngân hàng đã bị huỷ liên kết");
+            return;
+        }
         // 1) Money must actually leave the (simulated) bank before the wallet is credited.
         if (tx.getBankReference() == null) {
             BpsClient.PaymentResponse p;

@@ -25,11 +25,14 @@ public class JwtService {
         this.issuer = issuer;
     }
 
-    public String issue(Account a) {
+    /** {@code tokenVersion} lets the gateway reject tokens issued before a revocation (audit BH-11). */
+    public String issue(Account a, long tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .issuer(issuer)
+                .id(java.util.UUID.randomUUID().toString())
                 .subject(a.getId().toString())
+                .claim("tv", tokenVersion)
                 .claim("email", a.getEmail())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))

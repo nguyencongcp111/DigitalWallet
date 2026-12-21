@@ -62,8 +62,12 @@ export const api = {
   me: () => request<Account>('GET', '/auth/me'),
   updateMe: (b: { fullName: string; dob?: string; phoneNumber?: string; email?: string }) =>
     request<ProfileUpdate>('PUT', '/auth/me', b),
+  /** Revokes every older token and returns a fresh one (audit BH-11). */
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ message: string }>('POST', '/auth/me/password', { currentPassword, newPassword }),
+    request<{ message: string; accessToken: string }>('POST', '/auth/me/password', { currentPassword, newPassword }),
+  /** Server-side logout of the given token (audit BH-11); best effort, never triggers the 401 handler. */
+  logout: (token: string) =>
+    fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined),
   requestEmailOtp: (key: string) => request<OtpIssued>('POST', '/auth/verify-email/otp', undefined, { 'Idempotency-Key': key }),
   emailOtpStatus: () => request<OtpStatus>('GET', '/auth/verify-email/otp'),
   verifyEmail: (code: string) => request<Account>('POST', '/auth/verify-email', { code }),
@@ -83,8 +87,9 @@ export const api = {
   verifyOtp: (id: string, otp: string) => request<Transaction>('POST', `/transactions/${id}/otp/verify`, { otp }),
   resendOtp: (id: string, key: string) =>
     request<Transaction>('POST', `/transactions/${id}/otp/resend`, undefined, { 'Idempotency-Key': key }),
-  stepUp: (id: string, confirmed: boolean) =>
-    request<Transaction>('POST', `/transactions/${id}/step-up`, { method: 'SIMULATED_FACE', confirmed }),
+  /** Step-up by re-entering the password (audit BH-07). */
+  stepUp: (id: string, password: string) =>
+    request<Transaction>('POST', `/transactions/${id}/step-up`, { method: 'PASSWORD', password, confirmed: true }),
   cancel: (id: string) => request<Transaction>('POST', `/transactions/${id}/cancel`),
   transactions: (page = 0, size = 20, type?: string) =>
     request<Page<Transaction>>('GET', `/transactions?page=${page}&size=${size}${type ? `&type=${type}` : ''}`),

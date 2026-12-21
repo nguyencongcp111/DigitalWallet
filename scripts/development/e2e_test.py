@@ -223,6 +223,9 @@ def main():
     s, r = call("PUT", "/api/auth/me", {"fullName": "Trần Thị Bình", "email": new_email.upper()}, token=b["token"])
     check(s == 200 and r["emailChanged"] and r["account"]["email"] == new_email
           and r["account"]["emailVerified"] is False and r["emailOtp"], "new email -> unverified + OTP sent to it")
+    old_token, b["token"] = b["token"], r["accessToken"]
+    s, r = call("GET", "/api/wallets/me", token=old_token)
+    check(s == 401 and r["code"] == "TOKEN_REVOKED", "email change revokes older tokens; a fresh token is returned (BH-11)")
     s, n = call("GET", "/api/notifications", token=b["token"])
     types = [x["type"] for x in n["items"]]
     check("PROFILE_UPDATED" in types and n["items"][0]["action"] == "VERIFY_EMAIL", "UC10 notifications created")
@@ -355,7 +358,7 @@ def main():
     final = [wait_final(a, tid) for tid, _ in txs]
     stepped = [t for t in final if t["status"] == "PENDING_STEP_UP"]
     for t in stepped:  # MEDIUM/HIGH paths may need step-up; confirm them to race at execution
-        call("POST", f"/api/transactions/{t['transactionId']}/step-up", {"method": "SIMULATED_FACE", "confirmed": True},
+        call("POST", f"/api/transactions/{t['transactionId']}/step-up", {"method": "PASSWORD", "password": TEST_PASSWORD},
              token=a["token"])
     statuses = sorted(wait_final(a, tid)["status"] for tid, _ in txs)
     check(statuses == ["COMPLETED", "FAILED"], f"exactly one succeeds, the other fails at execution ({statuses})")
@@ -372,8 +375,15 @@ def main():
     before = balance(a)
     s, r = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
                 {"method": "SIMULATED_FACE", "confirmed": True}, token=a["token"])
+    check(s == 400, "simulated face step-up is no longer accepted (BH-07)")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
+                {"method": "PASSWORD", "password": "wrong-password"}, token=a["token"])
+    check(s == 422 and r["code"] == "STEP_UP_FAILED", "step-up with a wrong password is rejected (BH-07)")
+    check(wait_final(a, tx["transactionId"])["status"] == "PENDING_STEP_UP", "transaction still waits for step-up")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
+                {"method": "PASSWORD", "password": TEST_PASSWORD}, token=a["token"])
     tx = wait_final(a, tx["transactionId"], until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED", "NEEDS_REVIEW"))
-    check(s == 200 and tx["status"] == "COMPLETED" and tx["stepUpMethod"] == "SIMULATED_FACE", "step-up -> completed")
+    check(s == 200 and tx["status"] == "COMPLETED" and tx["stepUpMethod"] == "PASSWORD", "password step-up -> completed")
     check(balance(a) == before - 20000000, "balance debited after step-up")
 
     if args.fds_outage:
@@ -398,22 +408,32 @@ def main():
     s, me_a = call("GET", "/api/auth/me", token=a["token"])
     new_a = "changed." + a["email"]
     s, r = call("PUT", "/api/auth/me", {"fullName": me_a["fullName"], "email": new_a}, token=a["token"])
-    check(s == 200 and r["emailChanged"], "A changes email while a transfer waits for OTP")
+    check(s == 200 and r["emailChanged"] and r.get("accessToken"), "A changes email while a transfer waits for OTP")
+    a["token"] = r["accessToken"]
     s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": old_code}, token=a["token"])
     check(s == 422 and r["code"] == "OTP_NOT_FOUND", "code sent to the old email is rejected")
     s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/resend", token=a["token"],
                 headers={"Idempotency-Key": str(uuid.uuid4())})
+    check(s == 422 and r["code"] == "EMAIL_NOT_VERIFIED", "no transaction OTP to an unverified email (BH-19)")
+    s, r = call("POST", "/api/auth/verify-email", {"code": mail_code(f'to:"{new_a}" subject:"email"')}, token=a["token"])
+    check(s == 200 and r["emailVerified"], f"new email verified ({r})")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/resend", token=a["token"],
+                headers={"Idempotency-Key": str(uuid.uuid4())})
     check(s == 200 and r["otp"]["sentTo"].endswith(new_a.split("@")[1]) and r["otp"]["sentTo"].startswith("c"),
-          "resend right away goes to the new email")
+          "after verification, resend goes to the new email")
+    s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": old_code}, token=a["token"])
+    check(s == 422 and r["code"] == "OTP_FROM_OLD_EMAIL", "old-email code is recognised, not counted as a guess (BH-12)")
     s, r = call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify",
                 {"otp": mail_code(tx["transactionId"])}, token=a["token"])
     check(s == 200 and wait_final(a, tx["transactionId"])["status"] == "COMPLETED", "new code completes the transfer")
-    # the newest mail to the new address is the transaction OTP: pick the email-verification one
-    s, r = call("POST", "/api/auth/verify-email", {"code": mail_code(f'to:"{new_a}" subject:"email"')}, token=a["token"])
-    check(s == 200 and r["emailVerified"], f"new email verified ({r})")
 
     print("== Audit regression BH-01: daily limit counts pending transfers (atomic)")
     e = register("Hạn Mức Ngày")
+    s, r = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 1000}, token=e["token"],
+                headers={"Idempotency-Key": str(uuid.uuid4())})
+    check(s == 422 and r["code"] == "EMAIL_NOT_VERIFIED", "unverified email cannot transact (BH-19)")
+    s, r = call("POST", "/api/auth/verify-email", {"code": mail_code(e["email"])}, token=e["token"])
+    check(s == 200 and r["emailVerified"], "verify email before transacting")
     s, lb = call("POST", "/api/bank-accounts", {"bankCode": "TCB", "accountNumber": "7" + str(random.randint(10**9, 10**10 - 1)) + "1"},
                  token=e["token"])
     s, tx, _ = create_and_confirm(e, "/api/deposits", {"linkedBankAccountId": lb["linkedBankAccountId"], "amount": 50000000})
@@ -475,6 +495,43 @@ def main():
     s, r = call("POST", f"/api/transactions/{uuid.uuid4()}/step-up", {"method": "X" * 40, "confirmed": True},
                 token=e["token"])
     check(s == 400 and r["code"] == "VALIDATION_ERROR", "unknown / oversized step-up method -> 400")
+
+    print("== Audit regression BH-11: logout and password change revoke tokens")
+    f = register("Thu Hồi Phiên")
+    s, r = call("POST", "/api/auth/logout", token=f["token"])
+    check(s == 200, "logout")
+    s, r = call("GET", "/api/wallets/me", token=f["token"])
+    check(s == 401 and r["code"] == "TOKEN_REVOKED", "logged-out token is rejected")
+    s, r1 = call("POST", "/api/auth/login", {"email": f["email"], "password": TEST_PASSWORD})
+    s, r2 = call("POST", "/api/auth/login", {"email": f["email"], "password": TEST_PASSWORD})
+    new_password = "E2e-changed-" + uuid.uuid4().hex[:12]
+    s, r = call("POST", "/api/auth/me/password", {"currentPassword": TEST_PASSWORD, "newPassword": new_password},
+                token=r1["accessToken"])
+    check(s == 200 and r.get("accessToken"), "password change returns a fresh token")
+    check(call("GET", "/api/wallets/me", token=r2["accessToken"])[0] == 401, "other sessions are revoked by the password change")
+    check(call("GET", "/api/wallets/me", token=r["accessToken"])[0] == 200, "the fresh token works")
+
+    print("== Audit regressions BH-09, BH-10, BH-14, BH-17")
+    s, r = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 1000}, token=e["token"])
+    check(s == 400 and r["code"] == "VALIDATION_ERROR", "missing Idempotency-Key -> 400, not 401 (BH-09)")
+    s, r = call("GET", "/api/wallets/..;/..;/internal/ledger/integrity", token=e["token"])
+    check(s == 400 and r["code"] == "INVALID_PATH", "path traversal rejected by the gateway (BH-10)")
+    s, tx = call("POST", "/api/deposits", {"linkedBankAccountId": lb["linkedBankAccountId"], "amount": 10000},
+                 token=e["token"], headers={"Idempotency-Key": str(uuid.uuid4())})
+    code = mail_code(tx["transactionId"])
+    call("DELETE", f"/api/bank-accounts/{lb['linkedBankAccountId']}", token=e["token"])
+    call("POST", f"/api/transactions/{tx['transactionId']}/otp/verify", {"otp": code}, token=e["token"])
+    t = wait_final(e, tx["transactionId"])
+    check(t["status"] == "FAILED" and t["failureCode"] == "BANK_ACCOUNT_UNLINKED",
+          "deposit from a bank account unlinked before confirmation is not charged (BH-14)")
+    probe = (
+        "import urllib.request,urllib.error\n"
+        "for u in ['http://localhost:8000/api/v1/model','http://bank-payment-simulator:8090/api/v1/banks']:\n"
+        "    try: print(urllib.request.urlopen(u, timeout=10).status)\n"
+        "    except urllib.error.HTTPError as x: print(x.code)\n")
+    out = subprocess.run(["docker", "compose", "exec", "-T", "fraud-detection-service", "python", "-c", probe],
+                         cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60).stdout.split()
+    check(out == ["401", "401"], f"FDS and BPS require the service token (BH-17) ({out})")
 
     print("== Ledger reconciliation")
     for u in (a, b, c, d, e):

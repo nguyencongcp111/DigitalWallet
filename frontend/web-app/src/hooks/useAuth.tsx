@@ -18,6 +18,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const signOut = useCallback(() => {
+    const token = tokenStore.get();
+    if (token) void api.logout(token);   // revoke this session server-side (audit BH-11)
     tokenStore.clear();
     setAccount(null);
   }, []);

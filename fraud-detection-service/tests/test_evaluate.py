@@ -1,10 +1,20 @@
+import os
 import uuid
 
-from fastapi.testclient import TestClient
+os.environ.setdefault("FDS_TOKEN", "test-fds-token-0123456789abcdefghijklmnop")
 
-from app.main import app
+from fastapi.testclient import TestClient  # noqa: E402
 
-client = TestClient(app)
+from app.main import app  # noqa: E402
+
+client = TestClient(app, headers={"X-Service-Token": os.environ["FDS_TOKEN"]})
+
+
+def test_requires_service_token():  # audit BH-17
+    anonymous = TestClient(app)
+    assert anonymous.get("/health").status_code == 200
+    assert anonymous.post("/api/v1/evaluate", json=payload()).status_code == 401
+    assert anonymous.post("/api/v1/evaluate", json=payload(), headers={"X-Service-Token": "wrong"}).status_code == 401
 
 
 def payload(**kw):

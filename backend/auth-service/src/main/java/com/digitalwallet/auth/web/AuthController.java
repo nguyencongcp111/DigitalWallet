@@ -38,8 +38,22 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthService.TokenResponse register(@Valid @RequestBody RegisterRequest r) {
-        return auth.register(r.fullName(), r.dob(), r.email(), r.phoneNumber(), r.password());
+    public AuthService.TokenResponse register(@Valid @RequestBody RegisterRequest r,
+                                              @RequestHeader(value = "X-Client-IP", required = false) String clientIp) {
+        return auth.register(r.fullName(), r.dob(), r.email(), r.phoneNumber(), r.password(), clientIp);
+    }
+
+    /**
+     * Audit BH-11. Revokes the presented token; {@code everywhere=true} revokes every token of the account.
+     * X-Token-Id / X-Token-Exp are set by the gateway from the verified JWT (client values are stripped).
+     */
+    @PostMapping("/logout")
+    public Map<String, String> logout(@RequestHeader("X-Account-Id") UUID accountId,
+                                      @RequestHeader(value = "X-Token-Id", required = false) String jti,
+                                      @RequestHeader(value = "X-Token-Exp", required = false) Long exp,
+                                      @RequestParam(defaultValue = "false") boolean everywhere) {
+        auth.logout(accountId, jti, exp, everywhere);
+        return Map.of("message", everywhere ? "Đã đăng xuất khỏi mọi thiết bị" : "Đã đăng xuất");
     }
 
     @PostMapping("/login")
@@ -64,8 +78,9 @@ public class AuthController {
     @PostMapping("/me/password")
     public Map<String, String> changePassword(@RequestHeader("X-Account-Id") UUID accountId,
                                               @Valid @RequestBody ChangePasswordRequest r) {
-        auth.changePassword(accountId, r.currentPassword(), r.newPassword());
-        return Map.of("message", "Đổi mật khẩu thành công");
+        // Every older token is revoked; the response carries a fresh one (audit BH-11).
+        AuthService.TokenResponse t = auth.changePassword(accountId, r.currentPassword(), r.newPassword());
+        return Map.of("message", "Đổi mật khẩu thành công", "accessToken", t.accessToken());
     }
 
     // UC11 = UC12 (request OTP) + UC13 (verify OTP) with purpose EMAIL_VERIFICATION

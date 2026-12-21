@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Field, Row } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { api } from '../services/api';
+import { api, tokenStore } from '../services/api';
 import { notifyNotificationsChanged } from '../utils/events';
 import { DOB_MIN, date, dateTime, dobError, dobMax } from '../utils/format';
 
@@ -43,6 +43,7 @@ export function ProfilePage() {
       const r = await api.updateMe({
         fullName: f.fullName, dob: f.dob || undefined, phoneNumber: f.phoneNumber || undefined, email: f.email.trim(),
       });
+      if (r.accessToken) tokenStore.set(r.accessToken);   // older tokens were revoked (BH-11)
       setAccount(r.account);
       setEditing(false);
       notifyNotificationsChanged();
@@ -59,7 +60,9 @@ export function ProfilePage() {
   const changePw = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      setMsg({ tone: 'success', text: (await api.changePassword(pw.current, pw.next)).message });
+      const r = await api.changePassword(pw.current, pw.next);
+      tokenStore.set(r.accessToken);   // older tokens were revoked (BH-11)
+      setMsg({ tone: 'success', text: r.message });
       setPw({ current: '', next: '' });
     } catch (err) { setMsg({ tone: 'error', text: (err as Error).message }); }
   };
