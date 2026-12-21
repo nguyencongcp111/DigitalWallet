@@ -31,14 +31,18 @@ import reactor.core.publisher.Mono;
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final Set<String> PUBLIC_POST = Set.of("/api/auth/register", "/api/auth/login");
-    private static final Set<String> STRIPPED = Set.of("X-Account-Id", "X-Account-Email", "X-Internal-Token", "X-Client-IP");
+    private static final Set<String> STRIPPED = Set.of("X-Account-Id", "X-Account-Email", "X-Internal-Token", "X-Client-IP",
+            "X-Token-Id", "X-Token-Exp");
 
     private final JwtParser parser;
     private final ClientIpResolver clientIp;
+    private final RevocationStore revocation;
 
     public JwtAuthenticationFilter(@Value("${app.jwt.secret}") String secret,
-                                   @Value("${app.jwt.issuer}") String issuer, ClientIpResolver clientIp) {
+                                   @Value("${app.jwt.issuer}") String issuer, ClientIpResolver clientIp,
+                                   RevocationStore revocation) {
         this.clientIp = clientIp;
+        this.revocation = revocation;
         this.parser = Jwts.parser()
                 .verifyWith(Keys.hmacShaKeyFor(Secrets.require("JWT_SECRET", secret).getBytes(StandardCharsets.UTF_8)))
                 .requireIssuer(issuer)
@@ -49,6 +53,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest req = exchange.getRequest();
         String path = req.getPath().value();
+
+        // Audit BH-10: never forward traversal / path-parameter tricks to the services.
+        if (suspiciousPath(req.getURI().getRawPath())) {
+            return reject(exchange.getResponse(), HttpStatus.BAD_REQUEST, "INVALID_PATH", "Đường dẫn không hợp lệ");
+        }
 
         String ip = clientIp.resolve(req);   // audit BH-06: trusted client IP for login rate limiting
         ServerHttpRequest.Builder builder = req.mutate().headers(h -> {
@@ -64,24 +73,50 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
         String auth = req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (auth == null || !auth.startsWith("Bearer ")) {
-            return reject(exchange.getResponse(), "UNAUTHENTICATED", "Vui lòng đăng nhập");
+            return reject(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Vui lòng đăng nhập");
         }
+        Claims claims;
+        String accountId;
         try {
-            Claims claims = parser.parseSignedClaims(auth.substring(7)).getPayload();
-            String accountId = UUID.fromString(claims.getSubject()).toString();
-            String email = claims.get("email", String.class);
-            builder.headers(h -> {
-                h.set("X-Account-Id", accountId);
-                if (email != null) h.set("X-Account-Email", email);
-            });
-            return chain.filter(exchange.mutate().request(builder.build()).build());
+            claims = parser.parseSignedClaims(auth.substring(7)).getPayload();
+            accountId = UUID.fromString(claims.getSubject()).toString();
         } catch (JwtException | IllegalArgumentException e) {
-            return reject(exchange.getResponse(), "INVALID_TOKEN", "Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
+            return reject(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "INVALID_TOKEN",
+                    "Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
         }
+        String jti = claims.getId();
+        Number tvClaim = claims.get("tv", Number.class);
+        long tokenVersion = tvClaim == null ? 0 : tvClaim.longValue();
+        long exp = claims.getExpiration() == null ? 0 : claims.getExpiration().getTime() / 1000;
+
+        // Audit BH-11: reject tokens revoked by logout, password change or email change (state kept by Auth in Redis).
+        return revocation.isRevoked(accountId, jti, tokenVersion)
+                .flatMap(revoked -> {
+                    if (revoked) {
+                        return reject(exchange.getResponse(), HttpStatus.UNAUTHORIZED, "TOKEN_REVOKED",
+                                "Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại");
+                    }
+                    builder.headers(h -> {
+                        h.set("X-Account-Id", accountId);
+                        if (jti != null) h.set("X-Token-Id", jti);
+                        h.set("X-Token-Exp", Long.toString(exp));
+                    });
+                    return chain.filter(exchange.mutate().request(builder.build()).build());
+                })
+                .onErrorResume(RevocationStore.Unavailable.class, e -> reject(exchange.getResponse(),
+                        HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "Hệ thống đang bận, vui lòng thử lại sau"));
     }
 
-    private Mono<Void> reject(ServerHttpResponse res, String code, String message) {
-        res.setStatusCode(HttpStatus.UNAUTHORIZED);
+    /** Raw (still encoded) path containing "..", ";", backslashes or encoded dots / slashes. */
+    static boolean suspiciousPath(String rawPath) {
+        if (rawPath == null) return false;
+        String p = rawPath.toLowerCase(java.util.Locale.ROOT);
+        return p.contains("..") || p.contains(";") || p.contains("\\") || p.contains("%2e") || p.contains("%2f")
+                || p.contains("%5c") || p.contains("%3b") || p.contains("%25");
+    }
+
+    private Mono<Void> reject(ServerHttpResponse res, HttpStatus status, String code, String message) {
+        res.setStatusCode(status);
         res.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         byte[] body = ("{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}").getBytes(StandardCharsets.UTF_8);
         DataBuffer buf = res.bufferFactory().wrap(body);

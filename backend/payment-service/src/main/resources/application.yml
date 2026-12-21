@@ -25,6 +25,8 @@ app:
     wallet-url: ${WALLET_SERVICE_URL:http://localhost:8083}
     fds-url: ${FDS_URL:http://localhost:8000}
     bps-url: ${BPS_URL:http://localhost:8090}
+    fds-token: ${FDS_TOKEN}             # audit BH-17: required, no default
+    bps-token: ${BPS_TOKEN}
   limits:
     transfer-min: 1000
     transfer-max: 50000000

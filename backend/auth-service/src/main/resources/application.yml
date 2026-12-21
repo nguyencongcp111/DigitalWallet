@@ -32,6 +32,8 @@ app:
   otp-pepper: ${OTP_PEPPER}
   mail-from: ${MAIL_FROM:no-reply@digital-wallet.local}
   wallet-service-url: ${WALLET_SERVICE_URL:http://localhost:8083}
+  register:
+    max-per-ip-per-hour: ${REGISTER_MAX_PER_IP_PER_HOUR:10}   # audit BH-18
   login:                                # audit BH-06: no hard lock by email alone
     max-backoff-seconds: 900            # per (email, IP): 0,0,1,2,4,8… seconds after each failure, capped
     max-failures-per-ip: 50             # per 15 minutes

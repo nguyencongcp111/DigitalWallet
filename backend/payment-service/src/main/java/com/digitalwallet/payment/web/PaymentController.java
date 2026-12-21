@@ -26,10 +26,12 @@ public class PaymentController {
     public record DepositRequest(@NotNull UUID linkedBankAccountId, @NotNull @Positive BigDecimal amount,
                                  @Size(max = 140) String description) {}
     public record OtpRequest(@NotBlank @Pattern(regexp = "^\\d{6}$", message = "OTP gồm 6 chữ số") String otp) {}
-    /** Simulated face confirmation (design option A); any other method is rejected (audit BH-15). */
+    /** Step-up by password (audit BH-07); {@code confirmed=false} cancels. Only PASSWORD is accepted (BH-15). */
     public record StepUpRequest(
-            @NotBlank @Pattern(regexp = "^SIMULATED_FACE$", message = "Phương thức xác thực không được hỗ trợ") String method,
-            boolean confirmed) {}
+            @NotBlank @Pattern(regexp = "^PASSWORD$", message = "Phương thức xác thực không được hỗ trợ") String method,
+            @Size(max = 72) String password, Boolean confirmed) {
+        boolean isConfirmed() { return confirmed == null || confirmed; }
+    }
     public record LinkRequest(@NotBlank String bankCode,
                               @NotBlank @Pattern(regexp = "^\\d{6,20}$", message = "Số tài khoản gồm 6-20 chữ số") String accountNumber) {}
 
@@ -87,8 +89,13 @@ public class PaymentController {
 
     @PostMapping("/transactions/{id}/step-up")
     public TransactionView stepUp(@RequestHeader("X-Account-Id") UUID me, @PathVariable UUID id,
-                                  @Valid @RequestBody StepUpRequest r) {
-        return flow.stepUp(me, id, r.method(), r.confirmed());
+                                  @Valid @RequestBody StepUpRequest r,
+                                  @RequestHeader(value = "X-Client-IP", required = false) String clientIp) {
+        if (r.isConfirmed() && (r.password() == null || r.password().isBlank())) {
+            throw new com.digitalwallet.payment.common.ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "password: Vui lòng nhập mật khẩu");
+        }
+        return flow.stepUp(me, id, r.password(), r.isConfirmed(), clientIp);
     }
 
     @PostMapping("/transactions/{id}/cancel")

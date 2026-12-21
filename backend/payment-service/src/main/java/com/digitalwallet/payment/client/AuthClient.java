@@ -42,6 +42,17 @@ public class AuthClient {
                 .retrieve().body(OtpIssued.class));
     }
 
+    public record PasswordCheck(boolean valid) {}
+
+    /** Step-up by password (audit BH-07); Auth throttles per account + client IP. */
+    public PasswordCheck verifyPassword(UUID accountId, String password, String clientIp) {
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("password", password);
+        body.put("clientIp", clientIp);
+        return Remote.call("auth-service", () -> client.post().uri("/internal/accounts/{id}/verify-password", accountId)
+                .body(body).retrieve().body(PasswordCheck.class));
+    }
+
     public OtpVerification verifyOtp(UUID accountId, String purpose, UUID transactionId, String code) {
         return Remote.call("auth-service", () -> client.post().uri("/internal/otp-challenges/verify")
                 .body(Map.of("accountId", accountId, "purpose", purpose, "referenceType", "TRANSACTION",

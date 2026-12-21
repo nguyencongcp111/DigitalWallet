@@ -45,6 +45,7 @@ public class PaymentFlowService {
     private final TransactionViews views;
     private final PaymentProperties props;
     private final IdempotencyService idempotency;
+    public static final String STEP_UP_METHOD = "PASSWORD";
     private final AccountLocks locks;
     private final java.util.concurrent.Executor processing;
 
@@ -100,6 +101,8 @@ public class PaymentFlowService {
 
     private Transaction buildTransfer(UUID accountId, String receiverWalletNumber, BigDecimal amount, String desc,
                                       String idempotencyKey) {
+        AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
+        requireVerifiedEmail(me);   // first: an unverified email cannot receive the transaction OTP (BH-19)
         PaymentProperties.Limits l = props.limits();
         requireWholeVnd(amount);
         if (amount.compareTo(l.transferMin()) < 0 || amount.compareTo(l.transferMax()) > 0) {
@@ -121,7 +124,6 @@ public class PaymentFlowService {
         }
         checkDailyLimit(accountId, amount);   // early answer; the binding check runs again under the lock
 
-        AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
         String receiverName = remote(() -> auth.account(receiver.accountId())).fullName().toUpperCase(Locale.ROOT);
         return Transaction.transfer(accountId, sender.walletId(), sender.walletNumber(),
                 me.fullName().toUpperCase(Locale.ROOT), receiver.walletId(), receiver.walletNumber(), receiverName,
@@ -167,6 +169,8 @@ public class PaymentFlowService {
 
     private Transaction buildDeposit(UUID accountId, UUID linkedBankAccountId, BigDecimal amount, String desc,
                                      String idempotencyKey) {
+        AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
+        requireVerifiedEmail(me);   // first: an unverified email cannot receive the transaction OTP (BH-19)
         PaymentProperties.Limits l = props.limits();
         requireWholeVnd(amount);
         if (amount.compareTo(l.depositMin()) < 0 || amount.compareTo(l.depositMax()) > 0) {
@@ -180,7 +184,6 @@ public class PaymentFlowService {
         WalletClient.WalletInfo wallet = remote(() -> wallets.byAccount(accountId));
         if (!wallet.active()) throw ApiException.business("RECEIVER_WALLET_INACTIVE", "Ví của bạn đang bị khóa");
 
-        AuthClient.AccountInfo me = remote(() -> auth.account(accountId));
         return Transaction.deposit(accountId, bank, wallet.walletId(), wallet.walletNumber(),
                 me.fullName().toUpperCase(Locale.ROOT), amount, desc == null ? "Nạp tiền vào ví" : desc, idempotencyKey);
     }
@@ -233,6 +236,8 @@ public class PaymentFlowService {
                 throw ApiException.business("OTP_ATTEMPTS_EXCEEDED",
                         "Nhập sai OTP quá số lần cho phép, giao dịch đã bị hủy");
             }
+            case "OLD_EMAIL_CODE" -> throw ApiException.business("OTP_FROM_OLD_EMAIL",
+                    "Mã này được gửi tới email cũ. Vui lòng bấm \"Gửi lại mã\" để nhận mã ở email hiện tại");
             default -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng gửi lại mã");
         }
         inBackground(txId, () -> continueAfterOtp(txId));   // audit BH-08: answer now, client polls the status
@@ -255,8 +260,20 @@ public class PaymentFlowService {
     }
 
     // ---------------------------------------------------------------- Step-up (option A: simulated face check)
-    public TransactionView stepUp(UUID accountId, UUID txId, String method, boolean confirmed) {
-        owned(accountId, txId);
+    /**
+     * Step-up for HIGH-risk transactions by re-entering the account password (audit BH-07, option B — replaces the
+     * client-asserted simulated face check). The password is verified by Auth Service (BCrypt, throttled per account +
+     * client IP); a wrong password leaves the transaction in PENDING_STEP_UP. {@code confirmed=false} cancels.
+     */
+    public TransactionView stepUp(UUID accountId, UUID txId, String password, boolean confirmed, String clientIp) {
+        Transaction current = owned(accountId, txId);
+        if (current.getStatus() != TransactionStatus.PENDING_STEP_UP) {
+            throw ApiException.business("INVALID_STATE", "Giao dịch không yêu cầu xác thực bổ sung");
+        }
+        if (confirmed) {
+            boolean valid = remote(() -> auth.verifyPassword(accountId, password, clientIp)).valid();
+            if (!valid) throw ApiException.business("STEP_UP_FAILED", "Mật khẩu không đúng");
+        }
         ApiException error = store.withLock(txId, t -> {
             if (t.getStatus() != TransactionStatus.PENDING_STEP_UP) {
                 return ApiException.business("INVALID_STATE", "Giao dịch không yêu cầu xác thực bổ sung");
@@ -266,15 +283,15 @@ public class PaymentFlowService {
                 return ApiException.business("TRANSACTION_EXPIRED", "Giao dịch đã hết hạn, vui lòng tạo lại");
             }
             if (!confirmed) {
-                t.end(TransactionStatus.CANCELLED, "STEP_UP_FAILED", "Xác thực bổ sung không thành công");
+                t.end(TransactionStatus.CANCELLED, "STEP_UP_CANCELLED", "Người dùng không xác thực bổ sung");
                 return null;
             }
-            t.completeStepUp(method);
+            t.completeStepUp(STEP_UP_METHOD);
             t.moveTo(TransactionStatus.PROCESSING);
             return null;
         });
         if (error != null) throw error;
-        inBackground(txId, () -> executor.execute(txId));
+        if (confirmed) inBackground(txId, () -> executor.execute(txId));
         return views.of(store.get(txId), accountId);
     }
 
@@ -292,6 +309,13 @@ public class PaymentFlowService {
     }
 
     // ---------------------------------------------------------------- helpers
+    /** Audit BH-19: transaction OTPs only go to an email address the user has proven to own. */
+    private static void requireVerifiedEmail(AuthClient.AccountInfo me) {
+        if (!me.emailVerified()) {
+            throw ApiException.business("EMAIL_NOT_VERIFIED", "Vui lòng xác thực email trước khi thực hiện giao dịch");
+        }
+    }
+
     /** Runs risk evaluation / execution off the request thread; the reconciler recovers anything not run. */
     private void inBackground(UUID txId, Runnable work) {
         try {

@@ -13,13 +13,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / ".env.example"
 TARGET = ROOT / "infrastructure" / ".env"
-GENERATED = ("JWT_SECRET", "INTERNAL_TOKEN", "OTP_PEPPER")
+GENERATED = ("JWT_SECRET", "INTERNAL_TOKEN", "OTP_PEPPER", "FDS_TOKEN", "BPS_TOKEN")
 
 
 def main() -> int:
     force = "--force" in sys.argv[1:]
     if TARGET.exists() and not force:
-        print(f"{TARGET} already exists - nothing changed (use --force to regenerate the secrets).")
+        # Keep existing values; only add secrets introduced since the file was created (e.g. FDS_TOKEN, BPS_TOKEN).
+        lines = TARGET.read_text(encoding="utf-8").splitlines()
+        present = {l.split("=", 1)[0].strip() for l in lines if "=" in l and not l.lstrip().startswith("#")}
+        missing = [n for n in GENERATED if n not in present]
+        if not missing:
+            print(f"{TARGET} already exists - nothing changed (use --force to regenerate the secrets).")
+            return 0
+        lines += [f"{n}={secrets.token_urlsafe(48)}" for n in missing]
+        TARGET.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"Added {', '.join(missing)} to {TARGET} (values not printed).")
         return 0
     lines = []
     for line in TEMPLATE.read_text(encoding="utf-8").splitlines():

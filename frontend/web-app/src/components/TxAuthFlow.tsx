@@ -4,10 +4,10 @@ import { ApiError, api } from '../services/api';
 import type { Transaction } from '../types';
 import { money, newIdempotencyKey } from '../utils/format';
 import { TxSummary } from './TxSummary';
-import { Alert } from './ui';
+import { Alert, Field } from './ui';
 
 /**
- * Drives a created transaction through OTP (UC02) -> optional step-up (simulated face check)
+ * Drives a created transaction through OTP (UC02) -> optional step-up (password re-entry)
  * -> result. Polls while the transaction is PROCESSING.
  */
 export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRestart: () => void }) {
@@ -112,8 +112,8 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
   }
 
   if (tx.status === 'PENDING_STEP_UP') {
-    return <FaceStepUp tx={tx} busy={busy} error={error}
-      onConfirm={() => run(() => api.stepUp(tx.transactionId, true))}
+    return <PasswordStepUp tx={tx} busy={busy} error={error}
+      onConfirm={(password) => run(() => api.stepUp(tx.transactionId, password))}
       onCancel={() => run(() => api.cancel(tx.transactionId))} />;
   }
 
@@ -139,43 +139,28 @@ export function TxAuthFlow({ initial, onRestart }: { initial: Transaction; onRes
   );
 }
 
-/** Step-up option A: simulated face verification (no real camera / biometric matching). */
-function FaceStepUp({ tx, busy, error, onConfirm, onCancel }: {
-  tx: Transaction; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void;
+/** Step-up for HIGH-risk transactions: re-enter the account password (audit BH-07, option B). */
+function PasswordStepUp({ tx, busy, error, onConfirm, onCancel }: {
+  tx: Transaction; busy: boolean; error: string | null; onConfirm: (password: string) => void; onCancel: () => void;
 }) {
-  const [phase, setPhase] = useState<'idle' | 'scanning' | 'done'>('idle');
-  const timer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const start = () => {
-    setPhase('scanning');
-    timer.current = window.setTimeout(() => {
-      setPhase('done');
-      onConfirm();
-    }, 2500);
-  };
-
+  const [password, setPassword] = useState('');
   return (
-    <div className="card">
+    <form className="card" onSubmit={(e) => { e.preventDefault(); onConfirm(password); setPassword(''); }}>
       <h2>Xác thực bổ sung</h2>
       <Alert tone="warn">
         Giao dịch {money(tx.amount)} được đánh giá có rủi ro{' '}
         {tx.risk?.evaluationStatus === 'NOT_EVALUATED' ? '(theo quy tắc dự phòng)' : <strong>{tx.risk?.riskLevel}</strong>}.
-        Vui lòng xác thực khuôn mặt để tiếp tục.
+        Vui lòng nhập lại mật khẩu đăng nhập để tiếp tục.
       </Alert>
-      <div className={`face ${phase}`}>
-        <div className="face-ring"><div className="face-icon" aria-hidden>☺</div><div className="scanline" /></div>
-        <p className="muted">
-          {phase === 'idle' && 'Đưa khuôn mặt vào khung hình (mô phỏng — không sử dụng camera).'}
-          {phase === 'scanning' && 'Đang xác thực khuôn mặt…'}
-          {phase === 'done' && 'Xác thực thành công, đang thực hiện giao dịch…'}
-        </p>
-      </div>
+      <Field label="Mật khẩu">
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password"
+          autoFocus required maxLength={72} />
+      </Field>
       <Alert>{error}</Alert>
       <div className="actions">
-        <button className="btn btn-primary" onClick={start} disabled={phase !== 'idle' || busy}>Bắt đầu xác thực</button>
-        <button className="btn btn-link" onClick={onCancel} disabled={phase === 'scanning' || busy}>Hủy giao dịch</button>
+        <button className="btn btn-primary" disabled={!password || busy}>{busy ? 'Đang xác thực…' : 'Xác nhận'}</button>
+        <button type="button" className="btn btn-link" onClick={onCancel} disabled={busy}>Hủy giao dịch</button>
       </div>
-    </div>
+    </form>
   );
 }

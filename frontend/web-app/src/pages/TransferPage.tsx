@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RequireVerifiedEmail } from '../components/RequireVerifiedEmail';
 import { TxAuthFlow } from '../components/TxAuthFlow';
 import { Alert, Field, Row, Steps } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
@@ -62,6 +63,7 @@ export function TransferPage() {
 
   return (
     <div className="stack narrow">
+      <RequireVerifiedEmail>
       <h1>Chuyển tiền</h1>
       <Steps steps={['Người nhận', 'Số tiền', 'Xác nhận', 'Xác thực']} current={stepIndex} />
 
@@ -114,6 +116,7 @@ export function TransferPage() {
       )}
 
       {step === 'auth' && tx && <TxAuthFlow initial={tx} onRestart={restart} />}
+      </RequireVerifiedEmail>
     </div>
   );
 }

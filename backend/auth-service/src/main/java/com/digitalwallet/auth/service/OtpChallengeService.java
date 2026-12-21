@@ -47,7 +47,7 @@ public class OtpChallengeService {
     public record Status(boolean exists, String sentTo, Instant expiresAt, int resendAfterSeconds,
                          int remainingAttempts, Instant lockedUntil) {}
 
-    public enum Result { OK, INVALID, EXPIRED, ATTEMPTS_EXCEEDED, ALREADY_USED, NOT_FOUND }
+    public enum Result { OK, INVALID, EXPIRED, ATTEMPTS_EXCEEDED, ALREADY_USED, NOT_FOUND, OLD_EMAIL_CODE }
 
     public record Verification(Result result, int remainingAttempts) {}
 
@@ -137,6 +137,10 @@ public class OtpChallengeService {
 
         if (account.getStatus() != Account.Status.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Tài khoản đang bị khóa hoặc ngừng hoạt động");
+        }
+        if (purpose != Purpose.EMAIL_VERIFICATION && !account.isEmailVerified()) {   // audit BH-19
+            throw ApiException.business("EMAIL_NOT_VERIFIED",
+                    "Vui lòng xác thực email trước khi nhận OTP giao dịch");
         }
 
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
@@ -249,12 +253,27 @@ public class OtpChallengeService {
         String given = code == null ? "" : code.trim();
         if (!MessageDigest.isEqual(c.getCodeHash().getBytes(StandardCharsets.UTF_8),
                 hash(c.getId(), given).getBytes(StandardCharsets.UTF_8))) {
+            if (matchesOlderEmail(c, given)) {   // audit BH-12: a code sent to a previous email is not a guess
+                return new Verification(Result.OLD_EMAIL_CODE, c.remainingAttempts());
+            }
             boolean exhausted = c.registerFailedAttempt();
             if (exhausted && !c.isTransactionPurpose()) c.lockUntil(now.plus(emailLock));
             return new Verification(exhausted ? Result.ATTEMPTS_EXCEEDED : Result.INVALID, c.remainingAttempts());
         }
         c.markUsed();   // single use
         return new Verification(Result.OK, c.remainingAttempts());
+    }
+
+    private boolean matchesOlderEmail(OtpChallenge current, String code) {
+        for (OtpChallenge old : challenges.findOlderVersions(current.getAccountId(), current.getPurpose(),
+                current.getReferenceType(), current.getReferenceId(), current.getEmailVersion(),
+                org.springframework.data.domain.PageRequest.of(0, 3))) {
+            if (MessageDigest.isEqual(old.getCodeHash().getBytes(StandardCharsets.UTF_8),
+                    hash(old.getId(), code).getBytes(StandardCharsets.UTF_8))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A2/A4: called in the same transaction as an email change. */

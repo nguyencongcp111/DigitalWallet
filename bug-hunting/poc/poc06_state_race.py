@@ -44,7 +44,7 @@ for rnd in range(2):
     if st["status"] != "PENDING_STEP_UP":
         print("b) not HIGH risk, skipped:", st["status"], st.get("risk"))
         continue
-    step = lambda: bh.call("POST", f"/transactions/{t}/step-up", {"method": "SIMULATED_FACE", "confirmed": True}, token=s1.token)
+    step = lambda: bh.call("POST", f"/transactions/{t}/step-up", {"method": "PASSWORD", "password": bh.PASSWORD}, token=s1.token)
     res = bh.race([step, step, lambda: bh.call("POST", f"/transactions/{t}/cancel", token=s1.token)])
     final = bh.wait_final(s1, t, until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED"))["status"]
     entries, ok = consistent(t, final)
@@ -56,7 +56,7 @@ done = next((x["tx"] for x in ev["b_stepup_race"] + ev["a_verify_vs_cancel"] if 
 if done:
     before = bh.postings_for([done])
     c = [bh.call("POST", f"/transactions/{done}/cancel", token=s1.token),
-         bh.call("POST", f"/transactions/{done}/step-up", {"method": "SIMULATED_FACE", "confirmed": True}, token=s1.token),
+         bh.call("POST", f"/transactions/{done}/step-up", {"method": "PASSWORD", "password": bh.PASSWORD}, token=s1.token),
          bh.call("POST", f"/transactions/{done}/otp/verify", {"otp": "123456"}, token=s1.token)]
     ev["c_after_completed"] = {"tx": done, "responses": [(x[0], (x[1] or {}).get("code")) for x in c],
                                "entries_before": before, "entries_after": bh.postings_for([done])}

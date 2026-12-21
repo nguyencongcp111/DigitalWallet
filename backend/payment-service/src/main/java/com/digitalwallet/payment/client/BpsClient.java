@@ -21,7 +21,10 @@ public class BpsClient {
     private final RestClient client;
 
     public BpsClient(PaymentProperties props) {
-        this.client = Remote.client(props.services().bpsUrl(), 2000, 8000, null);
+        this.client = Remote.client(props.services().bpsUrl(), 2000, 8000, null).mutate()
+                .defaultHeader("X-Service-Token",
+                        com.digitalwallet.payment.common.Secrets.require("BPS_TOKEN", props.services().bpsToken()))
+                .build();   // audit BH-17
     }
 
     public List<Bank> banks() {

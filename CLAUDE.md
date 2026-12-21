@@ -47,7 +47,10 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
 - Kết quả FDS được đọc chặt (BH-04); thiếu số dư khi chấm điểm ⇒ step-up cho chuyển ≥ 1 triệu (BH-05).
 - Đăng nhập: backoff theo (email, IP client do gateway gắn `X-Client-IP`), không khoá cứng theo email (BH-06).
 - OTP verify / step-up trả về ngay, xử lý nền (BH-08) — test / client phải chờ trạng thái cuối bằng polling.
-- `PROCESSING` được thử lại có giới hạn rồi chuyển `NEEDS_REVIEW` (BH-13). Chi tiết: `docs/overview/update/Update_21_Dec_26.md`.
+- `PROCESSING` được thử lại có giới hạn rồi chuyển `NEEDS_REVIEW` (BH-13).
+- Step-up = nhập lại mật khẩu (BH-07); token thu hồi qua Redis `token-version` / `revoked-jti`, gateway kiểm tra (BH-11);
+  phải xác minh email mới giao dịch (BH-19); FDS/BPS cần `X-Service-Token` (BH-17). Sau khi pull, chạy lại
+  `python scripts/development/init_env.py` để thêm token còn thiếu vào `infrastructure/.env`. Chi tiết: `docs/overview/update/Update_21_Dec_26.md`.
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
   luôn sai vì chuyện này.
 - Ngày sinh: 01/01/1930 ≤ dob < hôm nay (frontend `utils/format.ts` + backend `@BirthYearAfter`, `@Past`).

@@ -119,6 +119,8 @@ export interface ProfileUpdate {
   account: Account;
   emailChanged: boolean;
   emailOtp?: OtpIssued | null;
+  /** New token when the email changed (older tokens are revoked). */
+  accessToken?: string | null;
 }
 
 export interface AppNotification {

@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: api-gateway
+  data:
+    redis:                              # token revocation written by Auth Service (audit BH-11), same db 0
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 0
   cloud:
     gateway:
       globalcors:

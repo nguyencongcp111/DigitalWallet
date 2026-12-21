@@ -54,6 +54,7 @@ services:
     environment:
       FDS_THRESHOLD_MEDIUM: "0.40"
       FDS_THRESHOLD_HIGH: "0.70"
+      FDS_TOKEN: ${FDS_TOKEN:?FDS_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}   # audit BH-17
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -65,6 +66,7 @@ services:
     restart: unless-stopped
     environment:
       BPS_DB_PATH: /data/bps.sqlite3
+      BPS_TOKEN: ${BPS_TOKEN:?BPS_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}   # audit BH-17
     volumes:
       - bpsdata:/data
     healthcheck:
@@ -102,6 +104,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - run python scripts/development/init_env.py to create infrastructure/.env}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
       OTP_PEPPER: ${OTP_PEPPER:?OTP_PEPPER is required - run python scripts/development/init_env.py to create infrastructure/.env}
+      REGISTER_MAX_PER_IP_PER_HOUR: "200"   # dev: E2E / PoC register many accounts; service default is 10 (BH-18)
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       MAIL_FROM: ${MAIL_FROM:-no-reply@digital-wallet.local}
@@ -124,6 +127,8 @@ services:
       WALLET_SERVICE_URL: http://wallet-ledger-service:8080
       FDS_URL: http://fraud-detection-service:8000
       BPS_URL: http://bank-payment-simulator:8090
+      FDS_TOKEN: ${FDS_TOKEN:?FDS_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}
+      BPS_TOKEN: ${BPS_TOKEN:?BPS_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}
     depends_on:
       postgres: { condition: service_healthy }
       wallet-ledger-service: { condition: service_healthy }
@@ -142,7 +147,9 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8080
       WALLET_SERVICE_URL: http://wallet-ledger-service:8080
       CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+      REDIS_HOST: redis                 # token revocation state (audit BH-11)
     depends_on:
+      redis: { condition: service_healthy }
       auth-service: { condition: service_healthy }
       payment-service: { condition: service_healthy }
     ports:

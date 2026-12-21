@@ -28,7 +28,7 @@ for rnd in range(1, ROUNDS + 1):
     finals = {t: bh.wait_final(a, t) for t, _ in txs}
     for t, f in finals.items():                       # HIGH risk -> simulated step-up, then final state
         if f["status"] == "PENDING_STEP_UP":
-            bh.call("POST", f"/transactions/{t}/step-up", {"method": "SIMULATED_FACE", "confirmed": True}, token=a.token)
+            bh.call("POST", f"/transactions/{t}/step-up", {"method": "PASSWORD", "password": bh.PASSWORD}, token=a.token)
             finals[t] = bh.wait_final(a, t, until=("COMPLETED", "FAILED", "CANCELLED", "EXPIRED"))
     after = bh.ledger_state(a, b)
     ids = [t for t, _ in txs]

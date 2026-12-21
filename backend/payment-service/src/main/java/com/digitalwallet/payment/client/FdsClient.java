@@ -22,7 +22,10 @@ public class FdsClient {
 
     public FdsClient(PaymentProperties props) {
         // Short timeout: a slow FDS must never leave a transaction waiting indefinitely.
-        this.client = Remote.client(props.services().fdsUrl(), 1000, props.fds().timeoutMs(), null);
+        this.client = Remote.client(props.services().fdsUrl(), 1000, props.fds().timeoutMs(), null).mutate()
+                .defaultHeader("X-Service-Token",
+                        com.digitalwallet.payment.common.Secrets.require("FDS_TOKEN", props.services().fdsToken()))
+                .build();   // audit BH-17
     }
 
     public EvaluationResponse evaluate(EvaluationRequest req) {

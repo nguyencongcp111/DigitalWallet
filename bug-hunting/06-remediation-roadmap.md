@@ -21,7 +21,7 @@
 | ✅ BH-13 | Giới hạn số lần thực thi lại, backoff, trạng thái cần xử lý thủ công + cảnh báo | Refund stub lỗi ⇒ sau N lần chuyển trạng thái cần xử lý |
 | ✅ BH-15 | `@Size` + whitelist `method`; cắt `riskReasons` | `method` 31 ký tự ⇒ 400 |
 
-## Giai đoạn 3 — Trung hạn / thiết kế
+## Giai đoạn 3 — Trung hạn / thiết kế — **đã khắc phục trên nhánh `fix/audit-phase3`** (BH-07 theo phương án B: nhập lại mật khẩu)
 
 | Finding | Việc cần làm |
 |---|---|

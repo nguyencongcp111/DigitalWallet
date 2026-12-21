@@ -47,7 +47,9 @@ public class ReconciliationJob {
     public void run() {
         Instant now = Instant.now();
         // PROCESSING with an unknown outcome: bounded retries with backoff, then NEEDS_REVIEW (audit BH-13).
-        for (Transaction t : txs.findProcessingDueForRetry(now.minusSeconds(10), now,
+        // 30s > total downstream timeouts of one execution, so a running first attempt is not overlapped (audit BH-16);
+        // multiple instances are safe: the due check + registerRetry run under the row lock.
+        for (Transaction t : txs.findProcessingDueForRetry(now.minusSeconds(30), now,
                 org.springframework.data.domain.PageRequest.of(0, 50))) {
             safely(t, () -> {
                 Boolean retry = store.withLock(t.getId(), x -> x.getStatus() == TransactionStatus.PROCESSING

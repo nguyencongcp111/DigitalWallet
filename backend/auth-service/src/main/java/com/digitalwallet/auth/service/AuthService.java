@@ -26,7 +26,9 @@ public class AuthService {
     public record TokenResponse(String accessToken, String tokenType, long expiresIn, AccountDto account) {}
 
     /** UC10 result: the updated account, plus where a verification OTP was sent (if any). */
-    public record ProfileUpdate(AccountDto account, boolean emailChanged, OtpChallengeService.Issued emailOtp) {}
+    /** {@code accessToken} is a fresh token when the email changed (older tokens are revoked — audit BH-11). */
+    public record ProfileUpdate(AccountDto account, boolean emailChanged, OtpChallengeService.Issued emailOtp,
+                                String accessToken) {}
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
@@ -39,10 +41,13 @@ public class AuthService {
     private final StringRedisTemplate redis;
     private final TransactionTemplate tx;
     private final LoginThrottle loginThrottle;
+    private final TokenRevocation revocation;
+    private final int maxRegistrationsPerIpPerHour;
 
     public AuthService(AccountRepository accounts, JwtService jwt, WalletClient walletClient, OtpChallengeService otp,
                        NotificationService notifications, StringRedisTemplate redis, PlatformTransactionManager tm,
-                       LoginThrottle loginThrottle) {
+                       LoginThrottle loginThrottle, TokenRevocation revocation,
+                       @Value("${app.register.max-per-ip-per-hour}") int maxRegistrationsPerIpPerHour) {
         this.accounts = accounts;
         this.jwt = jwt;
         this.walletClient = walletClient;
@@ -51,10 +56,14 @@ public class AuthService {
         this.redis = redis;
         this.tx = new TransactionTemplate(tm);
         this.loginThrottle = loginThrottle;
+        this.revocation = revocation;
+        this.maxRegistrationsPerIpPerHour = maxRegistrationsPerIpPerHour;
     }
 
     /** Creates the account and its wallet (one account owns exactly one wallet), then sends the email OTP. */
-    public TokenResponse register(String fullName, LocalDate dob, String email, String phone, String password) {
+    public TokenResponse register(String fullName, LocalDate dob, String email, String phone, String password,
+                                  String clientIp) {
+        limitRegistrations(clientIp);
         String normalized = normalizeEmail(email);
         Account a;
         try {
@@ -138,16 +147,63 @@ public class AuthService {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng");
         }
         OtpChallengeService.Issued sent = changed[0] ? sendEmailOtpQuietly(accountId) : null;
-        return new ProfileUpdate(updated, changed[0], sent);
+        String fresh = null;
+        if (changed[0]) {   // tokens carrying the old email are revoked; the caller gets a new one (BH-11)
+            revocation.revokeAll(accountId);
+            fresh = token(tx.execute(s -> find(accountId))).accessToken();
+        }
+        return new ProfileUpdate(updated, changed[0], sent, fresh);
     }
 
-    @Transactional
-    public void changePassword(UUID accountId, String current, String next) {
-        Account a = find(accountId);
-        if (!encoder.matches(current, a.getPasswordHash())) {
-            throw ApiException.business("INVALID_CREDENTIALS", "Mật khẩu hiện tại không đúng");
+    /** Changes the password, revokes every existing token and returns a fresh one (audit BH-11). */
+    public TokenResponse changePassword(UUID accountId, String current, String next) {
+        Account a = tx.execute(s -> {
+            Account acc = find(accountId);
+            if (!encoder.matches(current, acc.getPasswordHash())) {
+                throw ApiException.business("INVALID_CREDENTIALS", "Mật khẩu hiện tại không đúng");
+            }
+            acc.changePasswordHash(encoder.encode(next));
+            return acc;
+        });
+        revocation.revokeAll(accountId);
+        return token(a);
+    }
+
+    /** Logout: revokes the presented token ({@code everywhere}: every token of the account). Audit BH-11. */
+    public void logout(UUID accountId, String jti, Long expiresAtEpochSeconds, boolean everywhere) {
+        if (everywhere) {
+            revocation.revokeAll(accountId);
+        } else {
+            revocation.revoke(jti, expiresAtEpochSeconds == null ? null : java.time.Instant.ofEpochSecond(expiresAtEpochSeconds));
         }
-        a.changePasswordHash(encoder.encode(next));
+    }
+
+    /**
+     * Step-up by re-entering the password (audit BH-07, option B). Throttled like the login (per account + client IP,
+     * backoff), so a stolen session cannot be used to guess the password.
+     */
+    public boolean verifyPassword(UUID accountId, String password, String clientIp) {
+        Account a = tx.execute(s -> find(accountId));
+        String source = "step-up|" + (clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.trim());
+        loginThrottle.checkAllowed(a.getEmail(), source);
+        if (password != null && encoder.matches(password, a.getPasswordHash())) {
+            loginThrottle.recordSuccess(a.getEmail(), source);
+            return true;
+        }
+        loginThrottle.recordFailure(a.getEmail(), source);
+        return false;
+    }
+
+    /** Audit BH-18: the "email already used" answer stays, but bulk probing from one IP is limited. */
+    private void limitRegistrations(String clientIp) {
+        String ip = clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.trim();
+        String key = "auth:register:ip:" + ip;
+        Long n = redis.opsForValue().increment(key);
+        if (n != null && n == 1) redis.expire(key, Duration.ofHours(1));
+        if (n != null && n > maxRegistrationsPerIpPerHour) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "REGISTER_RATE_LIMITED",
+                    "Có quá nhiều yêu cầu đăng ký từ địa chỉ này, vui lòng thử lại sau");
+        }
     }
 
     // ------------------------------------------------------------------ UC11 (+UC12/UC13): verify email
@@ -207,6 +263,8 @@ public class AuthService {
                     "Nhập sai OTP quá số lần cho phép, vui lòng thử lại sau ít phút");
             case ALREADY_USED -> throw ApiException.business("OTP_ALREADY_USED", "Mã OTP đã được sử dụng");
             case NOT_FOUND -> throw ApiException.business("OTP_NOT_FOUND", "Chưa có mã OTP hợp lệ, vui lòng yêu cầu gửi OTP");
+            case OLD_EMAIL_CODE -> throw ApiException.business("OTP_FROM_OLD_EMAIL",
+                    "Mã này được gửi tới email cũ. Vui lòng dùng mã gửi tới email hiện tại");
         }
     }
 
@@ -234,6 +292,7 @@ public class AuthService {
     }
 
     private TokenResponse token(Account a) {
-        return new TokenResponse(jwt.issue(a), "Bearer", jwt.ttlSeconds(), AccountDto.of(a));
+        return new TokenResponse(jwt.issue(a, revocation.currentVersion(a.getId())), "Bearer", jwt.ttlSeconds(),
+                AccountDto.of(a));
     }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { RequireVerifiedEmail } from '../components/RequireVerifiedEmail';
 import { TxAuthFlow } from '../components/TxAuthFlow';
 import { Alert, Field, Row, Spinner, Steps } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
@@ -40,6 +41,7 @@ export function DepositPage() {
 
   return (
     <div className="stack narrow">
+      <RequireVerifiedEmail>
       <h1>Nạp tiền</h1>
       <Steps steps={['Thông tin', 'Xác nhận', 'Xác thực']} current={{ form: 0, confirm: 1, auth: 2 }[step]} />
 
@@ -93,6 +95,7 @@ export function DepositPage() {
       )}
 
       {step === 'auth' && tx && <TxAuthFlow initial={tx} onRestart={restart} />}
+      </RequireVerifiedEmail>
     </div>
   );
 }

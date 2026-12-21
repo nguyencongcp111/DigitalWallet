@@ -64,8 +64,44 @@ BH-02, BH-03) đã merge qua PR #1; giai đoạn 2 xử lý các finding mức M
 - `StepUpRequest.method` chỉ nhận `SIMULATED_FACE` (400 nếu khác).
 - `risk_reasons` cắt còn 1000 ký tự, `risk_model` 100 ký tự trước khi lưu.
 
-## 8. Cập nhật Class Diagram cần thực hiện
+## 8. Giai đoạn 3 (cùng ngày)
+
+### 8.1. Step-up bằng mật khẩu (BH-07) — thay phương án A
+
+- Giao dịch cần xác thực bổ sung (`PENDING_STEP_UP`) yêu cầu **nhập lại mật khẩu đăng nhập**:
+  `POST /transactions/{id}/step-up {"method":"PASSWORD","password":"…"}`. Payment gọi Auth
+  `/internal/accounts/{id}/verify-password` (BCrypt, chống dò theo tài khoản + IP như đăng nhập).
+- Sai mật khẩu ⇒ `422 STEP_UP_FAILED`, giao dịch vẫn chờ step-up; `{"confirmed":false}` huỷ giao dịch.
+- `step_up_method` lưu `PASSWORD`. Phương án C (WebAuthn / passkey) vẫn là hướng nâng cấp sau.
+
+### 8.2. Logout và thu hồi token (BH-11)
+
+- JWT mang `jti` và `tv` (token version). Auth lưu trong Redis `auth:token-version:{accountId}` và
+  `auth:revoked-jti:{jti}`; gateway kiểm tra mỗi request (Redis lỗi ⇒ 503, fail-closed).
+- `POST /api/auth/logout` thu hồi token hiện tại (`?everywhere=true`: mọi token của tài khoản).
+- Đổi mật khẩu, đổi email ⇒ thu hồi mọi token cũ; response trả `accessToken` mới.
+- Gateway không còn chuyển claim `email` xuống service.
+
+### 8.3. Bắt buộc email đã xác minh (BH-19)
+
+- Chuyển tiền / nạp tiền chỉ khi email đã xác minh (`422 EMAIL_NOT_VERIFIED`). Auth cũng từ chối phát OTP giao dịch tới
+  email chưa xác minh (kể cả gửi lại sau khi đổi email).
+
+### 8.4. Các thay đổi khác
+
+| Finding | Quyết định |
+|---|---|
+| BH-09 | Thiếu header khác `X-Account-Id` ⇒ 400 (trước: 401 làm frontend đăng xuất) |
+| BH-10 | Gateway từ chối đường dẫn chứa `..`, `;`, `\`, `%2e`, `%2f`, `%5c`, `%3b`, `%25` (400 `INVALID_PATH`); 404 không còn thành 500 |
+| BH-12 | Mã OTP gửi tới email cũ ⇒ `OTP_FROM_OLD_EMAIL`, không tính là lần sai |
+| BH-14 | Tài khoản ngân hàng bị huỷ liên kết trước khi trừ tiền ⇒ giao dịch nạp FAILED `BANK_ACCOUNT_UNLINKED` |
+| BH-16 | Reconciler chỉ thử lại PROCESSING sau 30 giây (> tổng timeout một lần thực thi); nhiều instance an toàn nhờ kiểm tra dưới khoá dòng |
+| BH-17 | FDS và BPS yêu cầu `X-Service-Token` (`FDS_TOKEN`, `BPS_TOKEN`, sinh bởi `init_env.py`); `/health` công khai |
+| BH-18 | Đăng ký giới hạn 10 lần / IP / giờ (`REGISTER_MAX_PER_IP_PER_HOUR`; compose dev đặt 200 cho E2E) |
+
+## 9. Cập nhật Class Diagram cần thực hiện
 
 - `Transaction.status`: thêm `NEEDS_REVIEW`; thêm thuộc tính `processing_attempts`, `next_attempt_at`
   (cùng `otp_request_key`, `otp_sent_at` đã ghi ở `Update_10_Dec_26.md`).
 - Ghi chú quy tắc hạn mức ngày và chính sách đăng nhập ở `Account` / `Transaction` nếu sơ đồ có phần ràng buộc.
+- Step-up: phương thức `PASSWORD` thay cho `SIMULATED_FACE`; use case đăng xuất (thu hồi token).

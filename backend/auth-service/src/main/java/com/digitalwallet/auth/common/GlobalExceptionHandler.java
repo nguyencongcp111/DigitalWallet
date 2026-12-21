@@ -28,9 +28,19 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", msg);
     }
 
+    /** Only a missing identity is an authentication problem; any other header is a client error (audit BH-09). */
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<Map<String, Object>> handle(MissingRequestHeaderException e) {
-        return body(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Thiếu thông tin xác thực");
+        if ("X-Account-Id".equalsIgnoreCase(e.getHeaderName())) {
+            return body(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Thiếu thông tin xác thực");
+        }
+        return body(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Thiếu header " + e.getHeaderName());
+    }
+
+    /** Unknown path: 404, not a logged 500 (audit BH-10). */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handle(org.springframework.web.servlet.resource.NoResourceFoundException e) {
+        return body(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy tài nguyên");
     }
 
     @ExceptionHandler(Exception.class)
