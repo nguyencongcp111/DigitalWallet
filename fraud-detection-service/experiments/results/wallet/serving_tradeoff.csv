@@ -1,0 +1,8 @@
+group,scorer,normal,fraud,fpr,recall,alerts_per_1000
+all,rules,48281,285,0.000538514,0.221053,1.83256
+all,model,48281,285,0.00499161,0.908772,10.2953
+amount >= 5M,rules,870,195,0.0298851,0.323077,83.5681
+amount >= 5M,model,870,195,0.185057,0.969231,328.638
+"amount >= 5M, new recipient",rules,216,145,0.0833333,0.42069,218.837
+"amount >= 5M, new recipient",model,216,145,0.574074,0.97931,736.842
+all,model at the false positive rate of the rules today,48281,285,0.000538514,0.712281,

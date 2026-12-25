@@ -1,3 +1,7 @@
 fastapi==0.115.6
 uvicorn==0.34.0
 pydantic==2.10.4
+# Same versions as requirements-ml.txt: the model file is refused under any other scikit-learn.
+numpy==2.1.3
+scikit-learn==1.5.2
+joblib==1.4.2

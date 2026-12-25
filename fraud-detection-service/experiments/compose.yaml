@@ -1,0 +1,10 @@
+# docker compose -f experiments/compose.yaml run --rm ml <command>   (run from fraud-detection-service/)
+name: dw-ml
+services:
+  ml:
+    build:
+      context: ..
+      dockerfile: experiments/Dockerfile
+    working_dir: /srv
+    volumes:
+      - ..:/srv

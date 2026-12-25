@@ -19,6 +19,21 @@ class EvaluationRequest(BaseModel):
     amountLast24h: Decimal = Decimal(0)
     hourOfDay: int = Field(default=12, ge=0, le=23)
     accountAgeDays: int = Field(default=365, ge=0)
+    # Used by the ML model only; None = unknown or no history.
+    amountToAvg30d: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    distinctRecipients24h: Optional[int] = Field(default=None, ge=0)
+    distinctSendersToReceiver24h: Optional[int] = Field(default=None, ge=0)
+    minutesSinceLastDeposit: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+
+
+class ShadowResult(BaseModel):
+    """What the ML model would have said; never part of the decision."""
+
+    riskScore: float
+    riskLevel: Literal["LOW", "MEDIUM", "HIGH"]
+    modelName: str
+    modelVersion: str
+    reasons: list[str]
 
 
 class EvaluationResponse(BaseModel):
@@ -29,3 +44,4 @@ class EvaluationResponse(BaseModel):
     modelName: str
     modelVersion: str
     reasons: list[str]
+    shadow: Optional[ShadowResult] = None

@@ -23,7 +23,7 @@ class RiskPolicyTest {
     @Test
     void highRiskRequiresStepUp() {
         RiskAssessment r = RiskPolicy.fromFds(new FdsClient.EvaluationResponse(UUID.randomUUID(), "EVALUATED",
-                new BigDecimal("0.82"), "HIGH", "rule-based", "1.0.0", List.of("LARGE_AMOUNT")), cfg);
+                new BigDecimal("0.82"), "HIGH", "rule-based", "1.0.0", List.of("LARGE_AMOUNT"), null), cfg);
         assertThat(r.stepUpRequired()).isTrue();
         assertThat(r.evaluationStatus()).isEqualTo("EVALUATED");
     }
@@ -31,7 +31,7 @@ class RiskPolicyTest {
     @Test
     void mediumRiskProceeds() {
         RiskAssessment r = RiskPolicy.fromFds(new FdsClient.EvaluationResponse(UUID.randomUUID(), "EVALUATED",
-                new BigDecimal("0.5"), "MEDIUM", "rule-based", "1.0.0", List.of()), cfg);
+                new BigDecimal("0.5"), "MEDIUM", "rule-based", "1.0.0", List.of(), null), cfg);
         assertThat(r.stepUpRequired()).isFalse();
     }
 

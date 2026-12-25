@@ -11,7 +11,7 @@ Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) �
                                                                  └─► Payment Service ─────────► payment_db
                                                                         ├─► Wallet & Ledger (/internal)
                                                                         ├─► Auth (/internal: tài khoản, tạo/xác thực OTPChallenge)
-                                                                        ├─► FDS (FastAPI, rule-based)
+                                                                        ├─► FDS (FastAPI, bộ luật + ML shadow)
                                                                         ├─► Bank Payment Simulator (FastAPI + SQLite)
                                                                         └─► (email OTP do Auth Service gửi qua SMTP → Mailpit)
 ```
@@ -22,7 +22,7 @@ Browser ──► web (Nginx, React SPA) ──/api──► API Gateway (JWT) �
 | `backend/auth-service` | Spring Boot, BCrypt, JWT | Đăng ký (tạo ví), đăng nhập, hồ sơ (UC10), xác thực email (UC11), **OTPChallenge (UC12/UC13)**, trung tâm thông báo, khoá tạm khi sai mật khẩu 5 lần |
 | `backend/wallet-ledger-service` | Spring Boot, PostgreSQL | Ví, số dư, LedgerAccount/LedgerEntry; **nơi duy nhất thay đổi số dư** |
 | `backend/payment-service` | Spring Boot | Chuyển/nạp tiền (yêu cầu OTP qua Auth), tài khoản liên kết, gọi FDS/BPS, chính sách rủi ro, đối soát |
-| `fraud-detection-service` | FastAPI | Tính Risk Score và LOW/MEDIUM/HIGH (rule-based baseline) |
+| `fraud-detection-service` | FastAPI | Tính Risk Score và LOW/MEDIUM/HIGH (bộ luật; mô hình ML chạy kèm ở chế độ `shadow`) |
 | `bank-payment-simulator` | FastAPI + SQLite | Ngân hàng giả lập: xác nhận liên kết, trừ tiền, hoàn tiền |
 | `frontend/web-app` | React 18 + TypeScript + Vite | Giao diện UC01–UC11, chuông thông báo |
 
@@ -85,7 +85,8 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Vấn đề | Quyết định |
 |---|---|
 | Xác thực tăng cường khi HIGH | **Phương án A** — xác thực khuôn mặt mô phỏng trên giao diện (không dùng camera) |
-| Thuật toán FDS | Rule-based baseline; ML (Isolation Forest, RF/XGBoost) để thực nghiệm sau — xem `fraud-detection-service/experiments/` |
+| Thuật toán FDS | `FDS_MODEL_MODE`: `rules`, `shadow` (mặc định của stack: bộ luật quyết định, Random Forest chỉ chấm kèm), `model`. Kết quả so sánh: `fraud-detection-service/experiments/results/REPORT.md` |
+| Lưu kết quả chấm rủi ro | Bảng `risk_evaluations` (payment_db): đầu vào, quyết định và điểm shadow của mỗi lần chấm; ghi lỗi không chặn giao dịch |
 | Ngưỡng rủi ro | `MEDIUM ≥ 0.40`, `HIGH ≥ 0.70` (biến môi trường của FDS) |
 | Chính sách theo mức rủi ro | LOW/MEDIUM: thực hiện (ghi nhận); HIGH: yêu cầu xác thực bổ sung |
 | Conditional Fail-open | Timeout FDS 2s → `NOT_EVALUATED`; yêu cầu xác thực bổ sung nếu: số tiền ≥ 10 triệu, người nhận mới & ≥ 5 triệu, ≥ 5 giao dịch/giờ, hoặc chuyển ≥ 90% số dư |
@@ -144,4 +145,4 @@ Lỗi có dạng `{"code": "...", "message": "..."}` (422 cho lỗi nghiệp v�
 
 ## Chưa làm trong V1
 
-RabbitMQ, Prometheus/Grafana, mô hình ML cho FDS, WebAuthn (phương án C), triển khai VPS và trang quản trị.
+RabbitMQ, Prometheus/Grafana, dùng mô hình ML để quyết định (hiện chỉ `shadow`), WebAuthn (phương án C), triển khai VPS và trang quản trị.

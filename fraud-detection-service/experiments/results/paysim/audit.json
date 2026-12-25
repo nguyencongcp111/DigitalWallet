@@ -1,0 +1,36 @@
+{
+  "rows": 6362620,
+  "fraud": 8213,
+  "fraud_rate": 0.001290820448180152,
+  "steps": [
+    1,
+    743
+  ],
+  "fraud_rate_by_type": {
+    "CASH_IN": 0.0,
+    "CASH_OUT": 0.0018395530726256983,
+    "DEBIT": 0.0,
+    "PAYMENT": 0.0,
+    "TRANSFER": 0.007687991758442811
+  },
+  "nameOrig_repeat_share": 0.002925052887018241,
+  "nameDest_repeat_share": 0.644375430247288,
+  "fraud_amount_equals_balance_share": 0.9782052843053696,
+  "splits": {
+    "train": {
+      "rows": 2624623,
+      "fraud": 5019,
+      "fraud_rate": 0.0019122746390624482
+    },
+    "val": {
+      "rows": 94500,
+      "fraud": 1540,
+      "fraud_rate": 0.016296296296296295
+    },
+    "test": {
+      "rows": 51286,
+      "fraud": 1654,
+      "fraud_rate": 0.03225051671021331
+    }
+  }
+}

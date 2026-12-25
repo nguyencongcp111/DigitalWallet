@@ -16,8 +16,10 @@ def health() -> dict:
 @router.get("/api/v1/model", dependencies=[Depends(require_service_token)])
 def model_info() -> dict:
     return {
-        "modelName": settings.model_name,
-        "modelVersion": settings.model_version,
+        "mode": evaluator.engine.mode,
+        "modelName": evaluator.engine.decider.name,
+        "modelVersion": evaluator.engine.decider.version,
+        "shadowModel": evaluator.engine.shadow_model,      # null in shadow mode = the model failed to load
         "thresholds": {"MEDIUM": settings.threshold_medium, "HIGH": settings.threshold_high},
     }
 

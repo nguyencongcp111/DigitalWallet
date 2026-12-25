@@ -4,6 +4,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY artifacts ./artifacts
 RUN useradd -r -u 10001 app
 USER app
 EXPOSE 8000
