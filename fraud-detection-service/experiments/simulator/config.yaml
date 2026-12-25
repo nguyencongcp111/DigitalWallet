@@ -1,0 +1,27 @@
+# Wallet simulator. FROZEN by config.lock.json before the first training run: do not edit afterwards.
+# Amounts in VND. Medians describe log-normal distributions.
+users: 2000
+days: 180
+start: "2026-01-01"
+timezone: Asia/Ho_Chi_Minh
+fraud_rate: 0.005          # share of TRANSFER rows
+shift: 0.0                 # 0.3 = per-user amount and pace factors drawn from [0.7, 1.3]
+new_user_share: 0.30       # accounts opened during the period
+
+personas:
+  student: {share: 0.35, income: 3500000,  transfers_per_day: 0.8,  amount: 60000,  sigma: 0.9, contacts: 8,  stranger_p: 0.06, night_p: 0.07, rent_p: 0.25, rent: 2500000}
+  office:  {share: 0.40, income: 14000000, transfers_per_day: 1.1,  amount: 150000, sigma: 1.0, contacts: 12, stranger_p: 0.05, night_p: 0.04, rent_p: 0.40, rent: 6000000}
+  shop:    {share: 0.10, income: 6000000,  transfers_per_day: 1.6,  amount: 600000, sigma: 1.0, contacts: 15, stranger_p: 0.08, night_p: 0.03, rent_p: 0.30, rent: 8000000}
+  light:   {share: 0.15, income: 5000000,  transfers_per_day: 0.12, amount: 200000, sigma: 1.1, contacts: 3,  stranger_p: 0.10, night_p: 0.02, rent_p: 0.00, rent: 0}
+
+normal:
+  shop_customer_p: 0.35        # an everyday transfer goes to a shop
+  big_purchase_per_month: 0.15 # 5-25M to a stranger
+  group_split_per_month: 0.8   # 3-6 transfers within an hour
+  month_end_drain_p: 0.12      # >= 90% of the balance to a relative
+  shop_payout_p: 0.25          # shop forwards 50-95% of the balance in the evening
+  long_pause_p: 0.20           # light users that disappear for 60+ days, then return
+  topup_p: 0.70                # missing balance -> deposit first, transfer minutes later
+  not_completed: {FAILED: 0.02, CANCELLED: 0.02, EXPIRED: 0.01}
+
+fraud: {}
