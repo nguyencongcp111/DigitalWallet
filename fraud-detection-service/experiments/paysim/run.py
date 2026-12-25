@@ -6,13 +6,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from experiments import model_zoo as zoo
 from experiments.evaluation import operating_point, paired_bootstrap, pr_auc, recall_at_fpr, threshold_at_fpr
-from experiments.model_zoo import search
 from experiments.paysim.features import SETS, audit, build, reduced_rule, relevant, split_by_step
 from experiments.wallet.run import write_json
 
 RESULTS = Path(__file__).parents[1] / "results" / "paysim"
 MODELS, SEED, N_ITER, N_BOOT = ("iforest", "rf", "xgb"), 42, 10, 200
+SEARCH_ROWS = 250_000
 
 
 def read(path: Path = Path("datasets/paysim.csv")) -> pd.DataFrame:
@@ -24,6 +25,13 @@ def read(path: Path = Path("datasets/paysim.csv")) -> pd.DataFrame:
 def thin(df: pd.DataFrame, limit: int) -> pd.DataFrame:
     """Every k-th row in time order: keeps the fraud rate and the time profile."""
     return df if len(df) <= limit else df.iloc[np.linspace(0, len(df) - 1, limit).astype(int)]
+
+
+def tuned(model: str, x, y, x_val, y_val, search_rows: int, n_iter: int = N_ITER) -> zoo.Fitted:
+    """Parameters are searched on a thinned sample; the winner is refitted on every training row."""
+    small, labels = thin(x, search_rows), thin(y, search_rows)
+    best, _ = zoo.search(model, small, labels, x_val, y_val, SEED, n_iter)
+    return zoo.fit_model(model, x, y, best.params, SEED)
 
 
 def main() -> None:
@@ -47,7 +55,7 @@ def main() -> None:
             if model == "rules":
                 s_val, s, params = reduced_rule(x_val, elevated, large), base, {}
             else:
-                fitted, _ = search(model, x_train, train.isFraud, x_val, val.isFraud, SEED, N_ITER)
+                fitted = tuned(model, x_train, train.isFraud, x_val, val.isFraud, SEARCH_ROWS)
                 s_val, s, params = fitted.score(x_val), fitted.score(x_test), fitted.params
             diff = paired_bootstrap(test.isFraud, s, base, np.arange(len(test)), pr_auc, N_BOOT)
             rows.append({"feature_set": fs, "model": model, "pr_auc": pr_auc(test.isFraud, s),

@@ -55,3 +55,14 @@ def test_reduced_rule_uses_only_available_columns():
 def test_missing_file_message(tmp_path):
     with pytest.raises(SystemExit, match=r"paysim\.csv.*README\.md"):
         run.read(tmp_path / "paysim.csv")
+
+
+def test_search_uses_a_thinned_sample_and_the_winner_is_refitted_on_all_training_rows(monkeypatch):
+    n = 400
+    x = pd.DataFrame({"a": rng.uniform(0, 1, n)})
+    y = pd.Series((x.a > 0.8).astype(int))
+    sizes = []
+    original = run.zoo.fit_model
+    monkeypatch.setattr(run.zoo, "fit_model", lambda m, xt, yt, p, s: (sizes.append(len(xt)), original(m, xt, yt, p, s))[1])
+    fitted = run.tuned("xgb", x, y, x, y, search_rows=100, n_iter=2)
+    assert sizes == [100, 100, 400] and fitted.params
