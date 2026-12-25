@@ -158,6 +158,16 @@ def compose(*args):
     subprocess.run(["docker", "compose", *args], cwd=COMPOSE_DIR, check=True, capture_output=True, timeout=180)
 
 
+def risk_evaluations(tx_id):
+    """Read-only look at what Payment recorded for a transaction."""
+    sql = (f"select coalesce(json_agg(r order by created_at), '[]') from risk_evaluations r "
+           f"where transaction_id = '{uuid.UUID(tx_id)}'")
+    out = subprocess.run(["docker", "compose", "exec", "-T", "-e", "PGOPTIONS=-c default_transaction_read_only=on",
+                          "postgres", "psql", "-U", "postgres", "-d", "payment_db", "-At", "-c", sql],
+                         cwd=COMPOSE_DIR, capture_output=True, text=True, encoding="utf-8", timeout=60, check=True)
+    return json.loads(out.stdout)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fds-outage", action="store_true")
@@ -277,6 +287,17 @@ def main():
     check(s == 200 and tx["status"] == "COMPLETED", f"transfer 150,000 completed (risk {tx['risk']['riskLevel']})")
     check(balance(a) == 1850000 and balance(b) == 150000, "balances A=1,850,000 B=150,000")
     t_ab = tx["transactionId"]
+    print("== FDS shadow mode: the rules decide, the ML score is only recorded")
+    rows = risk_evaluations(t_ab)
+    check(len(rows) == 1 and {"amount", "fee", "senderBalance", "newRecipient", "txCountLastHour", "amountLast24h",
+                              "hourOfDay", "accountAgeDays", "amountToAvg30d", "distinctRecipients24h",
+                              "distinctSendersToReceiver24h", "minutesSinceLastDeposit"} <= set(rows[0]["features"]),
+          "one risk evaluation recorded with all model inputs")
+    row = rows[0]
+    check(row["model"].startswith("rule-based") and row["risk_level"] == tx["risk"]["riskLevel"]
+          and float(row["risk_score"]) == float(tx["risk"]["riskScore"]), "the decision is the one of the rules")
+    check(row["shadow_model"] and row["shadow_score"] is not None,
+          f"shadow model recorded ({row['shadow_model']}: {row['shadow_score']})")
     s, r = call("POST", f"/api/transactions/{t_ab}/otp/verify", {"otp": "123456"}, token=a["token"])
     check(s == 422 and r["code"] == "INVALID_STATE", "a used transaction cannot be confirmed again")
 
@@ -394,6 +415,9 @@ def main():
             s, tx, _ = create_and_confirm(b, "/api/transfers", {"receiverWalletNumber": wallet_a, "amount": 10000})
             check(tx["status"] == "COMPLETED" and tx["risk"]["evaluationStatus"] == "NOT_EVALUATED",
                   "small transfer proceeds as NOT_EVALUATED")
+            rows = risk_evaluations(tx["transactionId"])
+            check(len(rows) == 1 and rows[0]["evaluation_status"] == "NOT_EVALUATED" and rows[0]["shadow_model"] is None,
+                  "the outage is recorded as NOT_EVALUATED, without a shadow score")
             s, tx, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 10000000})
             check(tx["status"] == "PENDING_STEP_UP" and "FALLBACK_LARGE_AMOUNT" in tx["risk"]["reasons"],
                   "large transfer requires step-up by fallback rule")

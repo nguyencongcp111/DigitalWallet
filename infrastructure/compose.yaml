@@ -54,6 +54,7 @@ services:
     environment:
       FDS_THRESHOLD_MEDIUM: "0.40"
       FDS_THRESHOLD_HIGH: "0.70"
+      FDS_MODEL_MODE: ${FDS_MODEL_MODE:-shadow}   # rules | shadow (ML scored and recorded, rules decide) | model
       FDS_TOKEN: ${FDS_TOKEN:?FDS_TOKEN is required - run python scripts/development/init_env.py to create infrastructure/.env}   # audit BH-17
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]

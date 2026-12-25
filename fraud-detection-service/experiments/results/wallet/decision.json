@@ -20,6 +20,6 @@
     0.3668342391304347,
     0.39019719836932953
   ],
-  "latency_p95_ms": null,
-  "adopted": null
+  "latency_p95_ms": 20.7,
+  "adopted": true
 }

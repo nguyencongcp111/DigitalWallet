@@ -42,6 +42,21 @@ export const RISK_REASON_LABEL: Record<string, string> = {
   FALLBACK_NEW_RECIPIENT_AMOUNT: 'Quy tắc dự phòng: người nhận mới',
   FALLBACK_HIGH_VELOCITY: 'Quy tắc dự phòng: tần suất cao',
   FALLBACK_BALANCE_DRAIN: 'Quy tắc dự phòng: chuyển gần hết số dư',
+  MODEL_ERROR: 'Mô hình lỗi, đã dùng bộ quy tắc',
+  ML_AMOUNT: 'Mô hình: số tiền',
+  ML_FEE: 'Mô hình: phí giao dịch',
+  ML_SENDER_BALANCE: 'Mô hình: số dư hiện có',
+  ML_NEW_RECIPIENT: 'Mô hình: người nhận mới',
+  ML_TX_COUNT_LAST_HOUR: 'Mô hình: số giao dịch trong 1 giờ',
+  ML_AMOUNT_LAST24H: 'Mô hình: tổng tiền chuyển trong 24 giờ',
+  ML_HOUR_OF_DAY: 'Mô hình: giờ giao dịch',
+  ML_ACCOUNT_AGE_DAYS: 'Mô hình: tuổi tài khoản',
+  ML_AMOUNT_TO_AVG30D: 'Mô hình: số tiền so với trung bình 30 ngày',
+  ML_DISTINCT_RECIPIENTS24H: 'Mô hình: số người nhận trong 24 giờ',
+  ML_DISTINCT_SENDERS_TO_RECEIVER24H: 'Mô hình: số người gửi tới người nhận này trong 24 giờ',
+  ML_MINUTES_SINCE_LAST_DEPOSIT: 'Mô hình: thời gian từ lần nạp gần nhất',
+  ML_AMOUNT_TO_BALANCE: 'Mô hình: tỉ lệ số tiền trên số dư',
+  ML_BALANCE_MISSING: 'Mô hình: không đọc được số dư',
 };
 
 export const newIdempotencyKey = () =>

@@ -1,11 +1,12 @@
 """Wallet experiments (RQ2, RQ3).
 
-    python -m experiments.wallet.run check | freeze | tune | final [--seeds 42,43] [--small] [--rerun-reason TEXT]
+    python -m experiments.wallet.run check | freeze | tune | final | plots [--seeds 42,43] [--small] [--rerun-reason TEXT]
 
 check   single-feature strength on the training window, before freezing the simulator
 freeze  record the simulator hash; tune and final refuse to run if it changes
 tune    choose parameters, feature set and candidate on the validation window (days 121-150)
 final   evaluate once on the test window (days 151-180), on shifted data and on unseen fraud scenarios
+plots   redraw the scenario chart from the CSV files, without touching the test window
 """
 import argparse
 import hashlib
@@ -273,24 +274,34 @@ def plot(ctx: Context, y, scores, known, unseen) -> None:
     ax.set(xlabel="Recall", ylabel="Precision", title=f"Tập kiểm tra, seed {PRIMARY_SEED}")
     ax.legend()
     fig.savefig(ctx.results / "pr_curve.png", dpi=150, bbox_inches="tight")
+    plot_scenarios(ctx, known, unseen)
+
+
+def plot_scenarios(ctx: Context, known, unseen) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12, 4), sharey=True)
     for ax, df, title in ((axes[0], known, "Đã học kiểu gian lận này"), (axes[1], unseen, "Chưa từng học")):
-        df.pivot_table(index="scenario", columns="model", values="recall")[list(MODEL_NAMES)].plot.bar(ax=ax, rot=0)
+        df.pivot_table(index="scenario", columns="model", values="recall")[list(MODEL_NAMES)].plot.bar(ax=ax, rot=0, legend=False)
         ax.set(title=title, ylabel="Recall (báo nhầm 0,5%)", xlabel="")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncols=len(MODEL_NAMES), bbox_to_anchor=(0.5, -0.06))
     fig.savefig(ctx.results / "scenarios.png", dpi=150, bbox_inches="tight")
     plt.close("all")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["check", "freeze", "tune", "final"])
+    ap.add_argument("step", choices=["check", "freeze", "tune", "final", "plots"])
     ap.add_argument("--seeds")
     ap.add_argument("--small", action="store_true")
     ap.add_argument("--rerun-reason")
     a = ap.parse_args()
     kw = {"seeds": tuple(map(int, a.seeds.split(",")))} if a.seeds else {}
     ctx = Context.small(results=Path("datasets/wallet/small-results"), **kw) if a.small else Context.full(**kw)
-    {"check": check, "freeze": freeze, "tune": tune}[a.step](ctx) if a.step != "final" else final(ctx, a.rerun_reason)
+    if a.step == "final":
+        final(ctx, a.rerun_reason)
+    elif a.step == "plots":
+        plot_scenarios(ctx, *(pd.read_csv(ctx.results / f) for f in ("scenarios.csv", "unseen_scenarios.csv")))
+    else:
+        {"check": check, "freeze": freeze, "tune": tune}[a.step](ctx)
 
 
 if __name__ == "__main__":

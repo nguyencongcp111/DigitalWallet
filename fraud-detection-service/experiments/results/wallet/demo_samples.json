@@ -1,0 +1,422 @@
+[
+  {
+    "scenario": "S1",
+    "fraud": true,
+    "request": {
+      "transactionId": "fe831c71-8013-48cd-9a3d-858889dc642b",
+      "accountId": "877af06d-1e9c-4020-a301-be958763edb2",
+      "transactionType": "TRANSFER",
+      "amount": 15760000.0,
+      "fee": 0.0,
+      "senderBalance": 30002000.0,
+      "newRecipient": false,
+      "txCountLastHour": 2,
+      "amountLast24h": 77132000.0,
+      "hourOfDay": 2,
+      "accountAgeDays": 617,
+      "amountToAvg30d": 8.14537253473976,
+      "distinctRecipients24h": 3,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 28373.129516666668
+    }
+  },
+  {
+    "scenario": "S2",
+    "fraud": true,
+    "request": {
+      "transactionId": "608c8db9-007f-4736-a1b1-5901f2b87e89",
+      "accountId": "3de24e70-fa63-44a0-a57a-3292eeba0798",
+      "transactionType": "TRANSFER",
+      "amount": 4210000.0,
+      "fee": 0.0,
+      "senderBalance": 52605000.0,
+      "newRecipient": false,
+      "txCountLastHour": 0,
+      "amountLast24h": 193000.0,
+      "hourOfDay": 14,
+      "accountAgeDays": 764,
+      "amountToAvg30d": 3.1575734319402775,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 27656.184533333333
+    }
+  },
+  {
+    "scenario": "S3",
+    "fraud": true,
+    "request": {
+      "transactionId": "e732a605-dbc2-4eba-bd5c-f4440d43b2fb",
+      "accountId": "ba84fbd8-4270-437b-a49d-7f4984aa1b3b",
+      "transactionType": "TRANSFER",
+      "amount": 13340000.0,
+      "fee": 0.0,
+      "senderBalance": 13392000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 0.0,
+      "hourOfDay": 10,
+      "accountAgeDays": 659,
+      "amountToAvg30d": 29.12663755458515,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 12.640783333333333
+    }
+  },
+  {
+    "scenario": "S4",
+    "fraud": true,
+    "request": {
+      "transactionId": "a48dc1b7-f6c5-4ace-bd77-89bb3e6059fa",
+      "accountId": "c065b043-526b-460d-8774-36847840e0a7",
+      "transactionType": "TRANSFER",
+      "amount": 50000000.0,
+      "fee": 0.0,
+      "senderBalance": 306657000.0,
+      "newRecipient": true,
+      "txCountLastHour": 0,
+      "amountLast24h": 101000.0,
+      "hourOfDay": 11,
+      "accountAgeDays": 106,
+      "amountToAvg30d": 384.5016267376516,
+      "distinctRecipients24h": 2,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 21783.779366666666
+    }
+  },
+  {
+    "scenario": "S5",
+    "fraud": true,
+    "request": {
+      "transactionId": "f560c88b-6880-4eba-bd2f-fcbdcc0efb84",
+      "accountId": "fda67f77-7fc6-4741-9f1d-c14f7b1df234",
+      "transactionType": "TRANSFER",
+      "amount": 3940000.0,
+      "fee": 0.0,
+      "senderBalance": 4148000.0,
+      "newRecipient": false,
+      "txCountLastHour": 1,
+      "amountLast24h": 9610000.0,
+      "hourOfDay": 18,
+      "accountAgeDays": 0,
+      "amountToAvg30d": 0.4099895941727367,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 65.67605
+    }
+  },
+  {
+    "scenario": "S6",
+    "fraud": true,
+    "request": {
+      "transactionId": "488f6582-f978-4290-bd86-53b5e354309b",
+      "accountId": "8605d5c1-fa97-4fb9-a802-0968cd6de285",
+      "transactionType": "TRANSFER",
+      "amount": 973000.0,
+      "fee": 0.0,
+      "senderBalance": 74185000.0,
+      "newRecipient": false,
+      "txCountLastHour": 2,
+      "amountLast24h": 3797000.0,
+      "hourOfDay": 12,
+      "accountAgeDays": 354,
+      "amountToAvg30d": 1.2208281053952321,
+      "distinctRecipients24h": 2,
+      "distinctSendersToReceiver24h": 4,
+      "minutesSinceLastDeposit": 37470.9244
+    }
+  },
+  {
+    "scenario": "S7",
+    "fraud": true,
+    "request": {
+      "transactionId": "19a1100f-de07-497d-ba5f-4a38c399fccd",
+      "accountId": "bc8659ce-8448-4b81-8937-cd8a9975962f",
+      "transactionType": "TRANSFER",
+      "amount": 14730000.0,
+      "fee": 0.0,
+      "senderBalance": 16428000.0,
+      "newRecipient": true,
+      "txCountLastHour": 0,
+      "amountLast24h": 23420000.0,
+      "hourOfDay": 0,
+      "accountAgeDays": 660,
+      "amountToAvg30d": 0.6289496157130657,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 128738.17245
+    }
+  },
+  {
+    "scenario": "S6",
+    "fraud": true,
+    "request": {
+      "transactionId": "1cf49c09-a950-4e8b-b626-bf0d9a793b7d",
+      "accountId": "fe16dd65-7d77-4b0d-ba03-46199fce4e10",
+      "transactionType": "TRANSFER",
+      "amount": 4420000.0,
+      "fee": 0.0,
+      "senderBalance": 5474000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 18388000.0,
+      "hourOfDay": 19,
+      "accountAgeDays": 62,
+      "amountToAvg30d": 5.7594936708860756,
+      "distinctRecipients24h": 3,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 2.485133333333333
+    }
+  },
+  {
+    "scenario": "S6",
+    "fraud": true,
+    "request": {
+      "transactionId": "adadfd39-a2bd-46cc-8d03-e4e75f92529f",
+      "accountId": "65533c67-12b9-43e2-947d-371d7efa9562",
+      "transactionType": "TRANSFER",
+      "amount": 948000.0,
+      "fee": 0.0,
+      "senderBalance": 75133000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 2849000.0,
+      "hourOfDay": 12,
+      "accountAgeDays": 354,
+      "amountToAvg30d": 1.2486005926901547,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 37463.14881666667
+    }
+  },
+  {
+    "scenario": "S4",
+    "fraud": true,
+    "request": {
+      "transactionId": "50163b2d-45e9-4ca8-8e00-cd0f3e3b8902",
+      "accountId": "61464a43-cf8b-4956-86f7-464786d28243",
+      "transactionType": "TRANSFER",
+      "amount": 50000000.0,
+      "fee": 0.0,
+      "senderBalance": 312441000.0,
+      "newRecipient": true,
+      "txCountLastHour": 0,
+      "amountLast24h": 0.0,
+      "hourOfDay": 16,
+      "accountAgeDays": 294,
+      "amountToAvg30d": 677.6379477250726,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 2,
+      "minutesSinceLastDeposit": 1889.4966166666666
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "910b003e-6c48-4d34-9637-da98e5efc078",
+      "accountId": "dce4c5bd-6f3a-4417-a392-4595d02d43b5",
+      "transactionType": "TRANSFER",
+      "amount": 5030000.0,
+      "fee": 0.0,
+      "senderBalance": 5614000.0,
+      "newRecipient": false,
+      "txCountLastHour": 1,
+      "amountLast24h": 0.0,
+      "hourOfDay": 12,
+      "accountAgeDays": 243,
+      "amountToAvg30d": 2.6797037422037424,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 14.088633333333334
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "f84cced8-f5c9-4c53-95c9-e1129450b153",
+      "accountId": "7dd54965-047e-492a-8b32-110c53f1dd27",
+      "transactionType": "TRANSFER",
+      "amount": 22070000.0,
+      "fee": 0.0,
+      "senderBalance": 23470000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 101000.0,
+      "hourOfDay": 14,
+      "accountAgeDays": 14,
+      "amountToAvg30d": 58.06197018415668,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 3.2241333333333335
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "def76945-1ea7-44b1-93ca-d63867870816",
+      "accountId": "52cffd47-c0c7-4f1a-b247-44277a4657d4",
+      "transactionType": "TRANSFER",
+      "amount": 8510000.0,
+      "fee": 0.0,
+      "senderBalance": 10584000.0,
+      "newRecipient": false,
+      "txCountLastHour": 0,
+      "amountLast24h": 0.0,
+      "hourOfDay": 22,
+      "accountAgeDays": 530,
+      "amountToAvg30d": 5.201933328594783,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 9364.8349
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "70078cdf-fdef-47ed-928a-c40978a94649",
+      "accountId": "8854c16e-8f1c-4bb0-82e9-8e700c17285f",
+      "transactionType": "TRANSFER",
+      "amount": 9080000.0,
+      "fee": 0.0,
+      "senderBalance": 9734000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 0.0,
+      "hourOfDay": 19,
+      "accountAgeDays": 11,
+      "amountToAvg30d": 2.2436372621695084,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 12.693233333333334
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "3931c362-9ec8-4469-96cf-7b77ff3d8ed1",
+      "accountId": "59fcbbaf-216d-446e-8e07-21eb081a7e2b",
+      "transactionType": "TRANSFER",
+      "amount": 5520000.0,
+      "fee": 0.0,
+      "senderBalance": 48752000.0,
+      "newRecipient": false,
+      "txCountLastHour": 0,
+      "amountLast24h": 388000.0,
+      "hourOfDay": 12,
+      "accountAgeDays": 732,
+      "amountToAvg30d": 25.843211475246537,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 28844.529766666667
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "72933529-6e74-4aa9-9cac-6950e255adc9",
+      "accountId": "b6513563-a77b-4892-a8c1-f81ffd848bd2",
+      "transactionType": "TRANSFER",
+      "amount": 24550000.0,
+      "fee": 0.0,
+      "senderBalance": 93079000.0,
+      "newRecipient": true,
+      "txCountLastHour": 0,
+      "amountLast24h": 385000.0,
+      "hourOfDay": 16,
+      "accountAgeDays": 777,
+      "amountToAvg30d": 135.74899463806972,
+      "distinctRecipients24h": 3,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 34345.314033333336
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "4ad92af5-eccc-4ca2-8a49-014333236a8c",
+      "accountId": "438229ae-e9fa-4bbc-8563-94781a620992",
+      "transactionType": "TRANSFER",
+      "amount": 7890000.0,
+      "fee": 0.0,
+      "senderBalance": 8848000.0,
+      "newRecipient": true,
+      "txCountLastHour": 1,
+      "amountLast24h": 0.0,
+      "hourOfDay": 11,
+      "accountAgeDays": 320,
+      "amountToAvg30d": 10.726070567879875,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 14.165516666666667
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "525199b0-2157-482c-910d-b1968a67a728",
+      "accountId": "6e2984d0-ef7b-4c4e-b8c5-6b49391a27a9",
+      "transactionType": "TRANSFER",
+      "amount": 15040000.0,
+      "fee": 0.0,
+      "senderBalance": 19516000.0,
+      "newRecipient": true,
+      "txCountLastHour": 0,
+      "amountLast24h": 328000.0,
+      "hourOfDay": 19,
+      "accountAgeDays": 671,
+      "amountToAvg30d": 43.56894553881808,
+      "distinctRecipients24h": 1,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 4183.028
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "208c200b-c7c5-4d47-9c9e-d52926edca52",
+      "accountId": "1449f3ea-acc3-4824-bab1-16d9c210aacf",
+      "transactionType": "TRANSFER",
+      "amount": 31690000.0,
+      "fee": 0.0,
+      "senderBalance": 32468000.0,
+      "newRecipient": false,
+      "txCountLastHour": 0,
+      "amountLast24h": 0.0,
+      "hourOfDay": 19,
+      "accountAgeDays": 501,
+      "amountToAvg30d": 123.46111890291414,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 1,
+      "minutesSinceLastDeposit": 7682.365816666666
+    }
+  },
+  {
+    "scenario": "b\u00ecnh th\u01b0\u1eddng",
+    "fraud": false,
+    "request": {
+      "transactionId": "2d4195ee-e582-451e-9cd7-ad5e6c61a691",
+      "accountId": "4d5c59f0-9a79-4720-994a-0bb9b8557a78",
+      "transactionType": "TRANSFER",
+      "amount": 6150000.0,
+      "fee": 0.0,
+      "senderBalance": 7494000.0,
+      "newRecipient": false,
+      "txCountLastHour": 0,
+      "amountLast24h": 0.0,
+      "hourOfDay": 20,
+      "accountAgeDays": 172,
+      "amountToAvg30d": 3.042279315026681,
+      "distinctRecipients24h": 0,
+      "distinctSendersToReceiver24h": 0,
+      "minutesSinceLastDeposit": 7227.016416666666
+    }
+  }
+]
