@@ -23,7 +23,7 @@ trong repo: file này, `README.md` và `docs/overview/update/Update_*.md`.
 | `backend/auth-service` | Spring Boot, auth_db, Redis | Account, OTPChallenge (tạo/xác thực OTP, gửi email), Notification, IdempotencyRecord (Auth) |
 | `backend/wallet-ledger-service` | Spring Boot, wallet_db | Ví, sổ cái kép — **nơi duy nhất thay đổi số dư** |
 | `backend/payment-service` | Spring Boot, payment_db | Transaction, tài khoản liên kết, rủi ro, IdempotencyRecord (Payment) |
-| `fraud-detection-service` | FastAPI | Risk score rule-based |
+| `fraud-detection-service` | FastAPI | Risk score: bộ luật quyết định, ML chấm kèm (`FDS_MODEL_MODE=shadow`) |
 | `bank-payment-simulator` | FastAPI + SQLite | Ngân hàng giả lập |
 | `frontend/web-app` | React 18 + TS + Vite | Giao diện |
 
@@ -51,6 +51,10 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
 - Step-up = nhập lại mật khẩu (BH-07); token thu hồi qua Redis `token-version` / `revoked-jti`, gateway kiểm tra (BH-11);
   phải xác minh email mới giao dịch (BH-19); FDS/BPS cần `X-Service-Token` (BH-17). Sau khi pull, chạy lại
   `python scripts/development/init_env.py` để thêm token còn thiếu vào `infrastructure/.env`. Chi tiết: `docs/overview/update/Update_21_Dec_26.md`.
+- FDS có ba chế độ `rules | shadow | model`; không đổi mặc định sang `model` khi chưa hỏi người dùng. Feature của mô hình được
+  định nghĩa ở **hai nơi phải khớp**: `RiskService.features` (Java) và `experiments/features/wallet.py`; sửa một bên phải sửa bên
+  kia, `parity_cases.json` (hai bản giống nhau) và học lại mô hình.
+- Không sửa bộ sinh dữ liệu đã đóng băng (`experiments/simulator/`, có `config.lock.json`). Chi tiết: `Update_25_Dec_26.md`.
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
   luôn sai vì chuyện này.
 - Ngày sinh: 01/01/1930 ≤ dob < hôm nay (frontend `utils/format.ts` + backend `@BirthYearAfter`, `@Past`).
@@ -85,6 +89,7 @@ Sau mỗi thay đổi, chạy các bước liên quan và báo kết quả thậ
 | Unit test Java (không cần JDK cài sẵn) | `docker run --rm -v "<repo>/backend:/w" -v dw-m2:/root/.m2 -w /w/<service> maven:3.9-eclipse-temurin-21 mvn -B -q test` |
 | Unit test Java (có JDK 21) | `cd backend/<service> && ./mvnw -B test` |
 | Python | `cd fraud-detection-service && python -m pytest -q` (tương tự `bank-payment-simulator`) |
+| Thực nghiệm FDS (Docker) | `cd fraud-detection-service && docker compose -f experiments/compose.yaml run --rm ml python -m pytest tests experiments/tests -q` |
 | Frontend | `cd frontend/web-app && npx tsc -b` |
 | E2E (stack phải đang chạy) | `python3 scripts/development/e2e_test.py` và `--fds-outage` |
 
