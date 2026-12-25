@@ -3,8 +3,9 @@ from functools import lru_cache
 
 import numpy as np
 import pandas as pd
-import pytest
 
+from experiments.features.rules import rule_scores
+from experiments.features.wallet import build_features
 from experiments.simulator.config import load_config
 from experiments.simulator.fraud import SCENARIOS
 from experiments.simulator.normal import build_world
@@ -47,9 +48,12 @@ def test_no_scenario_dominates():
     assert share.min() >= 0.05 and share.max() <= 0.35
 
 
-@pytest.mark.skip(reason="needs Task 3 features")
 def test_evasive_scenarios_mostly_avoid_high_rule_level():
-    pass
+    r = sim()
+    x = build_features(r.transactions, r.users)
+    scenario = r.transactions.set_index("tx_id").scenario.loc[x.index]
+    evasive = x[scenario.isin(["S2", "S3", "S6"])]
+    assert (rule_scores(evasive) >= 0.70).mean() < 0.30
 
 
 def test_mules_collect_from_several_senders_before_forwarding():

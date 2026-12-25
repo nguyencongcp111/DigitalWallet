@@ -37,7 +37,7 @@ public class RiskService {
     }
 
     public RiskAssessment assess(Transaction tx) {
-        FdsClient.EvaluationRequest features = features(tx);
+        FdsClient.EvaluationRequest features = features(tx, Instant.now());
         RiskAssessment a;
         try {
             a = RiskPolicy.fromFds(fds.evaluate(features), props.fds());
@@ -51,8 +51,8 @@ public class RiskService {
         return RiskPolicy.applyMissingFeatures(a, features, props.fds());
     }
 
-    FdsClient.EvaluationRequest features(Transaction tx) {
-        Instant now = Instant.now();
+    /** Mirrored offline by fraud-detection-service/experiments/features/wallet.py (see FeatureParityTest). */
+    FdsClient.EvaluationRequest features(Transaction tx, Instant now) {
         int txLastHour = (int) txs.countSince(tx.getInitiatorAccountId(), now.minus(Duration.ofHours(1)), tx.getId());
         BigDecimal last24h = txs.sumTransfers(tx.getInitiatorAccountId(),
                 List.of(TransactionStatus.COMPLETED, TransactionStatus.PROCESSING), now.minus(Duration.ofHours(24)));
