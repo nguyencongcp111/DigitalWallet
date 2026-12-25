@@ -29,6 +29,7 @@ venv/
 fraud-detection-service/datasets/*
 !fraud-detection-service/datasets/README.md
 fraud-detection-service/artifacts/*.joblib
+!fraud-detection-service/artifacts/wallet-model.joblib
 
 # OS
 .DS_Store
