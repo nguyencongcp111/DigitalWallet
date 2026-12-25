@@ -1,6 +1,7 @@
 package com.digitalwallet.payment.service;
 
 import com.digitalwallet.payment.client.FdsClient;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
@@ -20,7 +21,8 @@ public class RiskEvaluationRecorder {
 
     public RiskEvaluationRecorder(JdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
-        this.json = json;
+        // The application mapper drops nulls; here a null means "unknown / no history" and must stay visible.
+        this.json = json.copy().setDefaultPropertyInclusion(JsonInclude.Include.ALWAYS);
     }
 
     public void record(FdsClient.EvaluationRequest features, RiskAssessment decision, FdsClient.Shadow shadow) {

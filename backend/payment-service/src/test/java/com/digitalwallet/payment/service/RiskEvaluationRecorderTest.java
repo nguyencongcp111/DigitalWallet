@@ -25,8 +25,12 @@ class RiskEvaluationRecorderTest {
             new BigDecimal("100000"), BigDecimal.ZERO, new BigDecimal("5000000"), true, 1, new BigDecimal("20000"), 10, 30,
             0.5, 2, 3, null);
 
+    /** Like the application's mapper (application.yml), which drops nulls. */
+    private final ObjectMapper springMapper = new ObjectMapper()
+            .setDefaultPropertyInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
+
     private List<Object> record(RiskAssessment decision, FdsClient.Shadow shadow) {
-        new RiskEvaluationRecorder(jdbc, new ObjectMapper()).record(features, decision, shadow);
+        new RiskEvaluationRecorder(jdbc, springMapper).record(features, decision, shadow);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).update(anyString(), args.capture());
         return Arrays.asList(args.getValue());
@@ -41,6 +45,7 @@ class RiskEvaluationRecorderTest {
         assertThat(args.get(1)).isEqualTo(txId);
         assertThat(json.get("amount").decimalValue()).isEqualByComparingTo("100000");
         assertThat(json.get("distinctSendersToReceiver24h").asInt()).isEqualTo(3);
+        assertThat(json.has("minutesSinceLastDeposit")).as("unknown is stored as null, not left out").isTrue();
         assertThat(json.get("minutesSinceLastDeposit").isNull()).isTrue();
         assertThat(args.subList(3, args.size())).isEqualTo(Arrays.asList("EVALUATED", new BigDecimal("0.15"), "LOW", "rules:1",
                 "A,B", false, new BigDecimal("0.8"), "HIGH", "wallet-rf:1.0.0", "ML_AMOUNT"));
