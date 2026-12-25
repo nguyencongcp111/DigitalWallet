@@ -12,11 +12,26 @@ public class FdsClient {
     public record EvaluationRequest(UUID transactionId, String transactionType, UUID accountId, BigDecimal amount,
                                     BigDecimal fee, BigDecimal senderBalance, boolean newRecipient,
                                     int txCountLastHour, BigDecimal amountLast24h, int hourOfDay,
-                                    int accountAgeDays) {}
+                                    int accountAgeDays,
+                                    // Used by the ML model only; null = deposit or no history
+                                    Double amountToAvg30d, Integer distinctRecipients24h,
+                                    Integer distinctSendersToReceiver24h, Double minutesSinceLastDeposit) {
+        /** Without the ML-only features. */
+        public EvaluationRequest(UUID transactionId, String transactionType, UUID accountId, BigDecimal amount,
+                                 BigDecimal fee, BigDecimal senderBalance, boolean newRecipient, int txCountLastHour,
+                                 BigDecimal amountLast24h, int hourOfDay, int accountAgeDays) {
+            this(transactionId, transactionType, accountId, amount, fee, senderBalance, newRecipient, txCountLastHour,
+                    amountLast24h, hourOfDay, accountAgeDays, null, null, null, null);
+        }
+    }
+
+    /** What the ML model would have said; recorded for comparison, never part of the decision. */
+    public record Shadow(BigDecimal riskScore, String riskLevel, String modelName, String modelVersion,
+                         List<String> reasons) {}
 
     public record EvaluationResponse(UUID transactionId, String evaluationStatus, BigDecimal riskScore,
                                      String riskLevel, String modelName, String modelVersion,
-                                     List<String> reasons) {}
+                                     List<String> reasons, Shadow shadow) {}
 
     private final RestClient client;
 

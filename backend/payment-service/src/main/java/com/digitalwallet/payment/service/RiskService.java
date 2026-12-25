@@ -26,21 +26,26 @@ public class RiskService {
     private final AuthClient auth;
     private final WalletClient wallets;
     private final PaymentProperties props;
+    private final RiskEvaluationRecorder recorder;
 
     public RiskService(FdsClient fds, TransactionRepository txs, AuthClient auth, WalletClient wallets,
-                       PaymentProperties props) {
+                       PaymentProperties props, RiskEvaluationRecorder recorder) {
         this.fds = fds;
         this.txs = txs;
         this.auth = auth;
         this.wallets = wallets;
         this.props = props;
+        this.recorder = recorder;
     }
 
     public RiskAssessment assess(Transaction tx) {
         FdsClient.EvaluationRequest features = features(tx, Instant.now());
+        FdsClient.Shadow shadow = null;
         RiskAssessment a;
         try {
-            a = RiskPolicy.fromFds(fds.evaluate(features), props.fds());
+            FdsClient.EvaluationResponse answer = fds.evaluate(features);
+            a = RiskPolicy.fromFds(answer, props.fds());
+            shadow = answer.shadow();
         } catch (RiskPolicy.InvalidFdsResponse e) {
             log.warn("Invalid FDS answer for tx {} -> treated as NOT_EVALUATED: {}", tx.getId(), e.getMessage());
             a = RiskPolicy.fallback(features, props.fds(), "FDS_INVALID_RESPONSE");
@@ -48,7 +53,13 @@ public class RiskService {
             log.warn("FDS unavailable for tx {} -> Conditional Fail-open fallback: {}", tx.getId(), e.getMessage());
             a = RiskPolicy.fallback(features, props.fds());
         }
-        return RiskPolicy.applyMissingFeatures(a, features, props.fds());
+        RiskAssessment decision = RiskPolicy.applyMissingFeatures(a, features, props.fds());
+        try {
+            recorder.record(features, decision, shadow);
+        } catch (Exception e) {
+            log.warn("risk evaluation of tx {} was not recorded: {}", tx.getId(), e.getMessage());   // never blocks a payment
+        }
+        return decision;
     }
 
     /** Mirrored offline by fraud-detection-service/experiments/features/wallet.py (see FeatureParityTest). */
@@ -74,7 +85,21 @@ public class RiskService {
         } catch (Exception e) {
             log.debug("balance unavailable: {}", e.getMessage());
         }
+        Double toAverage = null;
+        Integer recipients = null;
+        Integer senders = null;
+        Double sinceDeposit = null;
+        if (tx.getType() == TransactionType.TRANSFER) {
+            Double average = txs.averageCompletedTransfer(tx.getInitiatorAccountId(), now.minus(Duration.ofDays(30)));
+            toAverage = average == null || average == 0 ? null : tx.getAmount().doubleValue() / average;
+            Instant dayAgo = now.minus(Duration.ofHours(24));
+            recipients = txs.distinctRecipients(tx.getInitiatorAccountId(), dayAgo);
+            senders = txs.distinctSenders(tx.getReceiverWalletId(), dayAgo);
+            Instant deposit = txs.lastCompletedDeposit(tx.getInitiatorAccountId());
+            sinceDeposit = deposit == null ? null : Math.max(0, Duration.between(deposit, now).toMillis() / 60_000.0);
+        }
         return new FdsClient.EvaluationRequest(tx.getId(), tx.getType().name(), tx.getInitiatorAccountId(),
-                tx.getAmount(), tx.getFee(), balance, newRecipient, txLastHour, last24h, hour, ageDays);
+                tx.getAmount(), tx.getFee(), balance, newRecipient, txLastHour, last24h, hour, ageDays,
+                toAverage, recipients, senders, sinceDeposit);
     }
 }

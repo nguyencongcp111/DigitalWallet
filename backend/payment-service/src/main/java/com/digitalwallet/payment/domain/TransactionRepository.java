@@ -45,6 +45,31 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED""")
     boolean hasCompletedTransfer(@Param("sender") UUID sender, @Param("receiver") UUID receiver);
 
+    // ML-only features (F1); definitions shared with fraud-detection-service/experiments/features/wallet.py
+    @Query("""
+        select avg(t.amount) from Transaction t
+        where t.initiatorAccountId = :accountId and t.type = com.digitalwallet.payment.domain.TransactionType.TRANSFER
+          and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED and t.createdAt >= :since""")
+    Double averageCompletedTransfer(@Param("accountId") UUID accountId, @Param("since") Instant since);
+
+    @Query("""
+        select count(distinct t.receiverWalletId) from Transaction t
+        where t.initiatorAccountId = :accountId and t.type = com.digitalwallet.payment.domain.TransactionType.TRANSFER
+          and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED and t.createdAt >= :since""")
+    int distinctRecipients(@Param("accountId") UUID accountId, @Param("since") Instant since);
+
+    @Query("""
+        select count(distinct t.senderWalletId) from Transaction t
+        where t.receiverWalletId = :receiver and t.type = com.digitalwallet.payment.domain.TransactionType.TRANSFER
+          and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED and t.createdAt >= :since""")
+    int distinctSenders(@Param("receiver") UUID receiver, @Param("since") Instant since);
+
+    @Query("""
+        select max(t.createdAt) from Transaction t
+        where t.initiatorAccountId = :accountId and t.type = com.digitalwallet.payment.domain.TransactionType.DEPOSIT
+          and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED""")
+    Instant lastCompletedDeposit(@Param("accountId") UUID accountId);
+
     List<Transaction> findTop50ByStatusAndUpdatedAtBefore(TransactionStatus status, Instant before);
 
     /** PROCESSING transactions whose retry backoff has elapsed (audit BH-13), oldest first. */

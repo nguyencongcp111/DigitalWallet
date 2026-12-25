@@ -91,7 +91,8 @@ class FeatureParityTest {
         PaymentProperties props = mock(PaymentProperties.class);
         when(props.zone()).thenReturn(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-        FdsClient.EvaluationRequest f = new RiskService(mock(FdsClient.class), txs, auth, wallets, props)
+        FdsClient.EvaluationRequest f = new RiskService(mock(FdsClient.class), txs, auth, wallets, props,
+                mock(RiskEvaluationRecorder.class))
                 .features(target, Instant.parse(row.get("created_at").asText()));
 
         JsonNode e = c.get("expected");
@@ -103,5 +104,14 @@ class FeatureParityTest {
         assertThat(f.amountLast24h()).isEqualByComparingTo(e.get("amountLast24h").decimalValue());
         assertThat(f.hourOfDay()).isEqualTo(e.get("hourOfDay").asInt());
         assertThat(f.accountAgeDays()).isEqualTo(e.get("accountAgeDays").asInt());
+        assertNumber(f.amountToAvg30d(), e.get("amountToAvg30d"));
+        assertThat(f.distinctRecipients24h()).isEqualTo(e.get("distinctRecipients24h").asInt());
+        assertThat(f.distinctSendersToReceiver24h()).isEqualTo(e.get("distinctSendersToReceiver24h").asInt());
+        assertNumber(f.minutesSinceLastDeposit(), e.get("minutesSinceLastDeposit"));
+    }
+
+    private static void assertNumber(Double actual, JsonNode expected) {
+        if (expected.isNull()) assertThat(actual).isNull();
+        else assertThat(actual).isCloseTo(expected.asDouble(), org.assertj.core.data.Offset.offset(1e-6));
     }
 }

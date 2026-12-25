@@ -19,7 +19,7 @@ class RiskPolicyAuditTest {
 
     private static FdsClient.EvaluationResponse answer(String level, String score) {
         return new FdsClient.EvaluationResponse(UUID.randomUUID(), "EVALUATED",
-                score == null ? null : new BigDecimal(score), level, "m", "1", List.of());
+                score == null ? null : new BigDecimal(score), level, "m", "1", List.of(), null);
     }
 
     private static FdsClient.EvaluationRequest transfer(String amount, String balance) {
@@ -45,7 +45,7 @@ class RiskPolicyAuditTest {
 
     @Test
     void notEvaluatedAnswerIsRejected() {
-        var r = new FdsClient.EvaluationResponse(UUID.randomUUID(), "NOT_EVALUATED", BigDecimal.ZERO, "LOW", "m", "1", List.of());
+        var r = new FdsClient.EvaluationResponse(UUID.randomUUID(), "NOT_EVALUATED", BigDecimal.ZERO, "LOW", "m", "1", List.of(), null);
         assertThatThrownBy(() -> RiskPolicy.fromFds(r, cfg)).isInstanceOf(RiskPolicy.InvalidFdsResponse.class);
     }
 
