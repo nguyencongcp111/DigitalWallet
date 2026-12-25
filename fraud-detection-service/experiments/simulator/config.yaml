@@ -24,4 +24,12 @@ normal:
   topup_p: 0.70                # missing balance -> deposit first, transfer minutes later
   not_completed: {FAILED: 0.02, CANCELLED: 0.02, EXPIRED: 0.01}
 
-fraud: {}
+fraud:
+  mule_share: 0.03
+  S1: {night_p: 0.45, transfers: [2, 6], balance_share: [0.3, 0.9], min_balance: 500000}
+  S2: {transfers: [6, 15], days: [3, 9], balance_share: [0.03, 0.12], min_balance: 300000}
+  S3: {amount: 8000000, sigma: 0.6}
+  S4: {payers: [4, 9], payment: [300000, 3000000], transfers: [1, 4], balance_share: [0.5, 0.97], min_balance: 500000}
+  S5: {deposit: [5000000, 30000000], rounds: [1, 3], balance_share: [0.6, 0.98], min_balance: 500000}
+  S6: {limits: [1000000, 2000000, 5000000, 10000000], transfers: [5, 10]}
+  S7: {left_over: [5000000, 25000000], transfers: [1, 4], balance_share: [0.4, 0.95], min_balance: 500000}

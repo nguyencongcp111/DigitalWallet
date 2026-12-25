@@ -24,6 +24,7 @@ class Event:
     scenario: str = ""
     min_balance: int = 0
     retried: bool = False
+    force: bool = False       # always topped up and completed (payments that feed a mule)
 
 
 @dataclass
@@ -35,6 +36,8 @@ class World:
     shops: np.ndarray
     amount_factor: np.ndarray
     pace_factor: np.ndarray
+    mules: np.ndarray | None = None
+    involved: set = field(default_factory=set)  # senders already used by a fraud case
     quiet: dict = field(default_factory=dict)   # user -> [(from, to)] without legitimate activity
 
     def active(self, user: int, t: float) -> bool:

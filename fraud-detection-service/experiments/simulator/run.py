@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from experiments.simulator import normal
+from experiments.simulator import fraud, normal
 from experiments.simulator.config import SimConfig, load_config
 
 COLUMNS = ["created_at", "type", "sender_id", "receiver_id", "amount", "fee", "status", "balance_before", "is_fraud",
@@ -34,8 +34,9 @@ def _replay(cfg: SimConfig, rng, world, events) -> list[tuple]:
 
     while heap:
         t, _, e = heapq.heappop(heap)
-        fraud = e.scenario != ""
-        if t >= end or not world.active(e.receiver, t) or (not fraud and world.is_quiet(e.sender, t)):
+        is_fraud = e.scenario != "" and e.type == "TRANSFER"
+        planned = e.scenario != "" or e.force
+        if t >= end or not world.active(e.receiver, t) or (not planned and world.is_quiet(e.sender, t)):
             continue
         have = int(balance[e.sender])
         if e.type == "DEPOSIT":
@@ -50,11 +51,11 @@ def _replay(cfg: SimConfig, rng, world, events) -> list[tuple]:
                 amount = have // 1_000 * 1_000
                 if amount < normal.MIN_TRANSFER:
                     continue
-            elif not e.retried and (fraud or rng.random() < cfg.normal["topup_p"]):
+            elif not e.retried and (planned or rng.random() < cfg.normal["topup_p"]):
                 # top up first, transfer a few minutes later
                 need = normal.round_amount((amount - have) * rng.uniform(1.0, 1.6) + 50_000, normal.MIN_DEPOSIT,
                                            normal.MAX_DEPOSIT)
-                heapq.heappush(heap, (t, next(order), normal.Event(t, "DEPOSIT", e.sender, e.sender, need)))
+                heapq.heappush(heap, (t, next(order), normal.Event(t, "DEPOSIT", e.sender, e.sender, need, force=True)))
                 later = t + rng.uniform(60, 900)
                 e.t, e.retried = later, True
                 heapq.heappush(heap, (later, next(order), e))
@@ -62,9 +63,9 @@ def _replay(cfg: SimConfig, rng, world, events) -> list[tuple]:
             else:
                 continue
         status = "COMPLETED"
-        if not fraud and rng.random() < p_not_completed:
+        if not planned and rng.random() < p_not_completed:
             status = str(rng.choice(statuses, p=np.array(probs) / p_not_completed))
-        rows.append((t, e.type, e.sender, e.receiver, amount, 0, status, have, fraud, e.scenario))
+        rows.append((t, e.type, e.sender, e.receiver, amount, 0, status, have, is_fraud, e.scenario))
         if status == "COMPLETED":
             balance[e.sender] -= amount
             balance[e.receiver] += amount
@@ -75,6 +76,8 @@ def simulate(cfg: SimConfig, seed: int) -> SimResult:
     rng = np.random.default_rng(seed)
     world = normal.build_world(cfg, rng)
     events = normal.plan_normal(cfg, rng, world)
+    n_transfers = sum(e.type == "TRANSFER" for e in events)
+    events += fraud.plan_fraud(cfg, np.random.default_rng([seed, 1]), world, n_transfers)
     rows = _replay(cfg, rng, world, events)
 
     start = pd.Timestamp(cfg.start, tz=cfg.timezone).tz_convert("UTC")
