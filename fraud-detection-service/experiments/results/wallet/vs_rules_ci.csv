@@ -1,0 +1,7 @@
+model,metric,diff_vs_rules,lo,hi
+iforest,pr_auc,0.059838,0.00259848,0.115664
+iforest,recall_at_fpr_0.5%,0.0116514,-0.0638016,0.0855378
+rf,pr_auc,0.466113,0.39105,0.537323
+rf,recall_at_fpr_0.5%,0.314404,0.208798,0.411993
+xgb,pr_auc,0.478458,0.408247,0.542241
+xgb,recall_at_fpr_0.5%,0.351101,0.240412,0.441357

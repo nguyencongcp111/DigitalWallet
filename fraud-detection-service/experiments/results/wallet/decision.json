@@ -1,0 +1,25 @@
+{
+  "feature_set": "F1",
+  "candidate": "rf",
+  "params": {
+    "n_estimators": 300,
+    "max_depth": null,
+    "min_samples_leaf": 2,
+    "max_features": "sqrt"
+  },
+  "beats_rules": true,
+  "recall_diff": [
+    0.3144036697247706,
+    0.2087980152570655,
+    0.4119930669823886
+  ],
+  "seed_diffs": [
+    0.3144036697247706,
+    0.5035640343093759,
+    0.41158088235294116,
+    0.3668342391304347,
+    0.39019719836932953
+  ],
+  "latency_p95_ms": null,
+  "adopted": null
+}
