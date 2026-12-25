@@ -22,17 +22,23 @@ import e2e_test as e2e  # noqa: E402
 RESULTS = Path(__file__).resolve().parents[2] / "fraud-detection-service" / "experiments" / "results" / "wallet"
 FDS = "fraud-detection-service"
 CALLS, LIMIT_MS = 1000, 100
+CLIENTS = (1, 4)      # one caller, then as many as Payment's core pool
 
 # Runs inside the Docker network; the service token comes from the container environment and is never printed.
 CLIENT = """
 import json,os,sys,time,urllib.request
-job=json.load(sys.stdin); out=[]
-for body in job['requests']:
+from multiprocessing import Pool
+job=json.load(sys.stdin)
+def send(body):
     r=urllib.request.Request(job['url'],data=json.dumps(body).encode(),
         headers={'Content-Type':'application/json','X-Service-Token':os.environ['FDS_TOKEN']})
     t=time.perf_counter()
     with urllib.request.urlopen(r,timeout=10) as resp: answer=json.load(resp)
-    out.append({'ms':(time.perf_counter()-t)*1000,'answer':answer})
+    return {'ms':(time.perf_counter()-t)*1000,'answer':answer}
+n=job['clients']
+if n==1: out=[send(b) for b in job['requests']]
+else:
+    with Pool(n) as pool: out=pool.map(send,job['requests'],chunksize=1)
 json.dump(out,sys.stdout)
 """
 
@@ -42,8 +48,8 @@ def docker(*args, **kw):
                           encoding="utf-8", timeout=300, **kw).stdout
 
 
-def evaluate(requests, host=FDS):
-    job = {"url": f"http://{host}:8000/api/v1/evaluate", "requests": requests}
+def evaluate(requests, host=FDS, clients=1):
+    job = {"url": f"http://{host}:8000/api/v1/evaluate", "requests": requests, "clients": clients}
     return json.loads(docker("exec", "-T", FDS, "python", "-c", CLIENT, input=json.dumps(job)))
 
 
@@ -66,25 +72,28 @@ def latency():
                    "    except OSError: time.sleep(1)\n"
                    "else: sys.exit('FDS did not start')", f"http://{name}:8000/health")
             evaluate(requests[:50], name)       # warm-up, not measured
-            answers = evaluate(requests, name)
+            measured = [(n, evaluate(requests, name, n)) for n in CLIENTS]
         finally:
             subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-        used = {a["answer"]["modelName"] for a in answers}
-        assert len(used) == 1 and ("rule" in used.copy().pop()) == (mode == "rules"), used
-        ms = sorted(a["ms"] for a in answers)
-        q = lambda p: round(ms[min(len(ms) - 1, int(p * len(ms)))], 2)
-        rows.append({"mode": mode, "model": used.pop(), "calls": len(ms), "p50_ms": q(.5), "p95_ms": q(.95), "p99_ms": q(.99)})
-        print(rows[-1])
+        for clients, answers in measured:
+            used = {a["answer"]["modelName"] for a in answers}
+            assert len(used) == 1 and ("rule" in min(used)) == (mode == "rules"), used
+            ms = sorted(a["ms"] for a in answers)
+            q = lambda p: round(ms[min(len(ms) - 1, int(p * len(ms)))], 2)
+            rows.append({"mode": mode, "model": min(used), "clients": clients, "calls": len(ms), "p50_ms": q(.5),
+                         "p95_ms": q(.95), "p99_ms": q(.99)})
+            print(rows[-1])
     with open(RESULTS / "latency.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, rows[0], lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
     path = RESULTS / "decision.json"
     decision = json.loads(path.read_text(encoding="utf-8"))
-    decision["latency_p95_ms"] = rows[1]["p95_ms"]
-    decision["adopted"] = decision["beats_rules"] and rows[1]["p95_ms"] < LIMIT_MS
+    p95 = next(r["p95_ms"] for r in rows if r["mode"] == "model" and r["clients"] == 1)      # criterion fixed in the plan
+    decision["latency_p95_ms"] = p95
+    decision["adopted"] = decision["beats_rules"] and p95 < LIMIT_MS
     path.write_text(json.dumps(decision, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"p95 {rows[1]['p95_ms']} ms (limit {LIMIT_MS}) -> adopted = {decision['adopted']}")
+    print(f"p95 {p95} ms (limit {LIMIT_MS}) -> adopted = {decision['adopted']}")
 
 
 def compare():

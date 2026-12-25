@@ -90,13 +90,21 @@ public class RiskService {
         Integer senders = null;
         Double sinceDeposit = null;
         if (tx.getType() == TransactionType.TRANSFER) {
-            Double average = txs.averageCompletedTransfer(tx.getInitiatorAccountId(), now.minus(Duration.ofDays(30)));
-            toAverage = average == null || average == 0 ? null : tx.getAmount().doubleValue() / average;
-            Instant dayAgo = now.minus(Duration.ofHours(24));
-            recipients = txs.distinctRecipients(tx.getInitiatorAccountId(), dayAgo);
-            senders = txs.distinctSenders(tx.getReceiverWalletId(), dayAgo);
-            Instant deposit = txs.lastCompletedDeposit(tx.getInitiatorAccountId());
-            sinceDeposit = deposit == null ? null : Math.max(0, Duration.between(deposit, now).toMillis() / 60_000.0);
+            try {
+                Double average = txs.averageCompletedTransfer(tx.getInitiatorAccountId(), now.minus(Duration.ofDays(30)));
+                toAverage = average == null || average == 0 ? null : tx.getAmount().doubleValue() / average;
+                Instant dayAgo = now.minus(Duration.ofHours(24));
+                recipients = txs.distinctRecipients(tx.getInitiatorAccountId(), dayAgo);
+                senders = txs.distinctSenders(tx.getReceiverWalletId(), dayAgo);
+                Instant deposit = txs.lastCompletedDeposit(tx.getInitiatorAccountId());
+                sinceDeposit = deposit == null ? null : Math.max(0, Duration.between(deposit, now).toMillis() / 60_000.0);
+            } catch (Exception e) {      // the rules do not need these: a failure must not hold up the payment
+                log.warn("ML-only features unavailable for tx {}: {}", tx.getId(), e.getMessage());
+                toAverage = null;
+                recipients = null;
+                senders = null;
+                sinceDeposit = null;
+            }
         }
         return new FdsClient.EvaluationRequest(tx.getId(), tx.getType().name(), tx.getInitiatorAccountId(),
                 tx.getAmount(), tx.getFee(), balance, newRecipient, txLastHour, last24h, hour, ageDays,

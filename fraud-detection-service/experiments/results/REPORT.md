@@ -16,7 +16,8 @@ bên cạnh, nằm trong `results/wallet/` và `results/paysim/`.
 - **Dữ liệu ví:** 2.000 người dùng, 180 ngày, 7 kiểu gian lận (0,59% giao dịch chuyển tiền ở seed 42), 5 seed 42–46.
 - **Chia theo thời gian:** ngày 1–30 lịch sử, 31–120 học, 121–150 chọn, 151–180 kiểm tra. Chỉ xét chuyển tiền đã hoàn tất.
 - **Chống thiên vị:** bộ sinh dữ liệu được đóng băng ở commit `be3c6dc` trước khi huấn luyện (mã băm trong
-  `simulator/config.lock.json`); tập kiểm tra được mở đúng một lần (không có `reruns.log`).
+  `simulator/config.lock.json`); việc đánh giá trên tập kiểm tra chạy đúng một lần (không có
+  `reruns.log`); sau đó tập này chỉ được đọc thêm để rút 20 mẫu demo, không ảnh hưởng lựa chọn nào.
 - **Tiêu chí thắng chốt trước:** (1) khoảng tin cậy 95% của chênh lệch tỉ lệ bắt được ở mức báo nhầm 0,5% nằm trên 0 với
   seed 42; (2) chênh lệch dương ở cả 5 seed; (3) độ trễ p95 dưới 100 ms.
 - Feature dùng khi học khớp với giá trị Payment gửi: `FeatureParityTest` (Java) và `test_wallet_features.py` dùng chung
@@ -52,9 +53,14 @@ Trung bình 5 seed (`test.csv`, `drift.csv`):
 | XGBoost | 0,741 | 80,3% | 44,3% | 82,4% |
 | **Random Forest** | **0,748** | 80,2% | 44,0% | 83,0% |
 
+Cột "bắt được" tính tại đúng mức báo nhầm 0,5% trên chính tập đang xét. Cột "độ chính xác" dùng ngưỡng lấy từ tập chọn, nên
+mức báo nhầm thật hơi khác (Isolation Forest 0,6%). Dùng ngưỡng cố định đó khi hành vi thay đổi, Random Forest bắt được 82,6%.
+
 - **Có.** Chênh lệch của Random Forest so với bộ luật ở seed 42 là +31,4 điểm phần trăm, khoảng tin cậy 95% [+20,9; +41,2]
   (`vs_rules_ci.csv`); 5 seed đều dương, từ +31,4 đến +50,4 (`decision.json`).
-- **Isolation Forest không hơn bộ luật** về tỉ lệ bắt được: +1,2 điểm, khoảng tin cậy [−6,4; +8,6].
+- **Isolation Forest với 12 feature không hơn bộ luật** về tỉ lệ bắt được: +1,2 điểm, khoảng tin cậy [−6,4; +8,6]. Kết luận này chỉ
+  đúng cho bộ feature đó, vốn được chọn vì có lợi cho Random Forest. Với 8 feature gốc, trên **tập chọn**, Isolation Forest bắt
+  được 50,6% so với 38,6% của bộ luật và hơn ở cả 5 seed (`validation.csv`); cấu hình này không được đánh giá trên tập kiểm tra.
 - **Random Forest và XGBoost ngang nhau.** Random Forest được giữ vì đã được chọn trên tập chọn.
 - **Bốn feature lịch sử được dùng**: PR-AUC cao nhất trên tập chọn tăng từ 0,708 lên 0,768, vượt ngưỡng +0,02
   (`validation.csv`).
@@ -74,6 +80,8 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
 | S6 Chia nhỏ dưới ngưỡng | 2% | 68% | 47% | 44% |
 | S7 Tài khoản ngủ lâu | **75%** | 99% | 65% | 75% |
 
+- Số liệu "chưa học" hơi lạc quan: kiểu gian lận bị bỏ khỏi dữ liệu học và khi đặt ngưỡng, nhưng tham số và bộ feature đã được
+  chọn trên tập chọn có chứa nó.
 - Khi chưa từng học, Random Forest giảm ở cả 7 kiểu. Nó vẫn hơn bộ luật ở S1, S2, S3, S6; ngang ở S5; **kém hơn ở S4 và S7**.
 - **S2 khó với mọi mô hình**, kể cả khi đã học (32%).
 - S5 đạt 100% khi đã học cho thấy kiểu này trong bộ mô phỏng còn quá dễ nhận ra.
@@ -81,9 +89,18 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
 
 ## RQ4 — Tích hợp và độ trễ
 
-- **Độ trễ** (`latency.csv`, 1.000 lời gọi tuần tự trong mạng Docker, máy phát triển): bộ luật p95 3,4 ms, mô hình p50
-  11,18 ms, p95 **20,7 ms**, p99 25,67 ms. Giới hạn là 100 ms (thời gian chờ của
-  Payment là 2 giây), nên cả ba tiêu chí thắng đều đạt (`decision.json`: `adopted = true`).
+- **Độ trễ** (`latency.csv`, 1.000 lời gọi trong mạng Docker, máy phát triển):
+
+  | | p50 | p95 | p99 |
+  |---|---|---|---|
+  | Bộ luật, gọi tuần tự | 1,5 ms | 3,5 ms | 6,1 ms |
+  | Mô hình, gọi tuần tự | 8,8 ms | **16,7 ms** | 20,5 ms |
+  | Bộ luật, 4 lời gọi đồng thời | 5,8 ms | 9,3 ms | 12,7 ms |
+  | Mô hình, 4 lời gọi đồng thời | 51,0 ms | 84,4 ms | 106,2 ms |
+
+  Tiêu chí p95 dưới 100 ms được chốt cho gọi tuần tự, và đạt; cả ba tiêu chí thắng vì thế đều đạt (`decision.json`:
+  `adopted = true`). Bốn lời gọi đồng thời (bằng số luồng nền của Payment) đã gần chạm giới hạn: muốn tăng tải cần thêm tiến trình
+  FDS hoặc mô hình nhỏ hơn. Payment chờ tối đa 2 giây.
 - **Mô hình** nặng 5,0 MB, chỉ được nạp khi mã băm và phiên bản scikit-learn khớp. Ở chế độ `shadow`, thiếu hoặc lỗi mô hình
   không ảnh hưởng giao dịch.
 - **Mọi lần chấm** được lưu vào bảng `risk_evaluations` của Payment (đầu vào, quyết định, điểm shadow).
@@ -106,15 +123,16 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
 
 - Dữ liệu là mô phỏng: người viết bộ sinh cũng là người viết bộ luật và chọn feature. Kết quả **không** suy ra được hiệu quả trên
   gian lận thật.
-- Nhãn trong mô phỏng hoàn hảo và có ngay; thực tế nhãn đến chậm và thiếu.
+- Nhãn trong mô phỏng có ngay và gần như đầy đủ; thực tế nhãn đến chậm và thiếu. Riêng S4, các khoản *chuyển vào* tài khoản trung
+  gian cố ý được gắn nhãn bình thường (như lừa đảo chưa bị báo), nên mô hình cảnh báo chúng thì bị tính là báo nhầm.
 - Tài khoản demo và E2E luôn mới tạo, nên mô hình thường chấm chúng rất cao. Trong demo S1, S6 mọi khoản đều HIGH theo mô hình;
   không dùng demo để đánh giá độ chính xác.
 - Mã `VERSION` của mô hình tăng thủ công; chưa có quy trình học lại tự động.
 
 ## Kiểm chứng
 
-Ngày 25/12/2026: test FDS 33/33; test thực nghiệm 56 qua, 1 bỏ qua (so hai bản `parity_cases.json`, cần thư mục `backend/`, chạy
-trong CI); test Payment 41/41; E2E có kịch bản FDS ngừng: 113/113 check.
+Ngày 25/12/2026: test FDS 36/36; test thực nghiệm 57 qua, 1 bỏ qua (so hai bản `parity_cases.json`, cần thư mục `backend/`, chạy
+trong CI); test Payment 42/42; E2E có kịch bản FDS ngừng: 113/113 check.
 
 ## Chạy lại
 

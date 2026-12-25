@@ -95,3 +95,11 @@ def test_check_reports_single_feature_strength(ctx):
     run.check(ctx)
     s = pd.read_csv(ctx.results / "separability.csv")
     assert {"feature", "direction", "pr_auc"} <= set(s.columns) and s.pr_auc.between(0, 1).all()
+
+
+def test_feature_code_change_invalidates_the_cache(ctx, monkeypatch, tmp_path):
+    before = run.cache_path(ctx, 42, 0.0)
+    changed = tmp_path / "wallet.py"
+    changed.write_text("# different feature code")
+    monkeypatch.setattr(run, "FEATURE_CODE", changed)
+    assert run.cache_path(ctx, 42, 0.0) != before

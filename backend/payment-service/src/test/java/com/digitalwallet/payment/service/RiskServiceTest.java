@@ -29,11 +29,11 @@ class RiskServiceTest {
     private final RiskEvaluationRecorder recorder = mock(RiskEvaluationRecorder.class);
     private final Transaction tx = Transaction.transfer(UUID.randomUUID(), UUID.randomUUID(), "1111111111", "A",
             UUID.randomUUID(), "2222222222", "B", new BigDecimal("100000"), BigDecimal.ZERO, null, "key");
+    private final TransactionRepository txs = mock(TransactionRepository.class);
     private RiskService risk;
 
     @BeforeEach
     void setUp() {
-        TransactionRepository txs = mock(TransactionRepository.class);
         when(txs.sumTransfers(any(), any(), any())).thenReturn(BigDecimal.ZERO);
         AuthClient auth = mock(AuthClient.class);
         when(auth.account(any())).thenReturn(new AuthClient.AccountInfo(tx.getInitiatorAccountId(), "A", "a@example.test",
@@ -78,5 +78,17 @@ class RiskServiceTest {
         when(fds.evaluate(any())).thenReturn(low(null));
         doThrow(new IllegalStateException("db")).when(recorder).record(any(), any(), any());
         assertThat(risk.assess(tx).riskLevel()).isEqualTo("LOW");
+    }
+
+    @Test
+    void modelOnlyFeaturesNeverBlockThePayment() {
+        when(txs.averageCompletedTransfer(any(), any())).thenThrow(new IllegalStateException("query failed"));
+        when(fds.evaluate(any())).thenReturn(low(null));
+        assertThat(risk.assess(tx).evaluationStatus()).isEqualTo("EVALUATED");
+        var sent = ArgumentCaptor.forClass(FdsClient.EvaluationRequest.class);
+        verify(fds).evaluate(sent.capture());
+        assertThat(sent.getValue().amountToAvg30d()).isNull();
+        assertThat(sent.getValue().distinctRecipients24h()).isNull();
+        assertThat(sent.getValue().senderBalance()).isEqualByComparingTo("5000000");
     }
 }

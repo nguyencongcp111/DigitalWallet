@@ -38,6 +38,10 @@ class Engine:
         self.mode, self.model = mode, model
         self.decider = model if mode == "model" else Rules
 
+    @property
+    def shadow_model(self) -> str | None:
+        return f"{self.model.name}:{self.model.version}" if self.mode == "shadow" and self.model else None
+
     def evaluate(self, req: EvaluationRequest) -> EvaluationResponse:
         ml = self._model_result(req)
         if self.mode == "model" and ml:

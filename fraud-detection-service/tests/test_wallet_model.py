@@ -1,4 +1,6 @@
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -58,3 +60,22 @@ def test_other_sklearn_version_refused_before_unpickling(artifact, monkeypatch):
 def test_missing_artifact_refused(tmp_path):
     with pytest.raises(ModelLoadError, match="metadata.json"):
         WalletModel.load(tmp_path)
+
+
+def test_concurrent_requests_are_scored_one_at_a_time(artifact):
+    """Parallel scoring only makes the threads fight for the interpreter and multiplies the latency."""
+    model = WalletModel.load(artifact)
+    real, active, peak = model._estimator, [], []
+
+    class Probe:
+        def predict_proba(self, batch):
+            active.append(1)
+            peak.append(len(active))
+            time.sleep(0.01)
+            active.pop()
+            return real.predict_proba(batch)
+
+    model._estimator = Probe()
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: model.score(req()), range(16)))
+    assert max(peak) == 1

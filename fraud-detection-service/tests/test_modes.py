@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -90,3 +91,16 @@ def test_model_info_reports_mode_and_active_model(monkeypatch, artifact):
     monkeypatch.setattr(evaluator, "engine", evaluator.create_engine("model", artifact))
     info = client.get("/api/v1/model").json()
     assert info["mode"] == "model" and info["modelName"] == "wallet-test" and info["thresholds"]["HIGH"] == 0.70
+
+
+def test_model_info_shows_whether_shadow_scoring_is_on(monkeypatch, artifact, tmp_path):
+    monkeypatch.setattr(evaluator, "engine", evaluator.create_engine("shadow", artifact))
+    assert client.get("/api/v1/model").json()["shadowModel"] == "wallet-test:1.0.0"
+    monkeypatch.setattr(evaluator, "engine", evaluator.create_engine("shadow", tmp_path / "missing"))
+    assert client.get("/api/v1/model").json()["shadowModel"] is None
+
+
+def test_committed_artifact_loads_under_the_pinned_versions():
+    engine = evaluator.create_engine("model", Path(__file__).parents[1] / "artifacts")
+    s, _ = engine.model.score(EvaluationRequest(**request_payload(**BIG)))
+    assert 0 <= s <= 1

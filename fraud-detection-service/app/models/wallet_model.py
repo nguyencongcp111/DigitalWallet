@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import threading
 from pathlib import Path
 
 from app.models.calibration import Calibrator
@@ -24,6 +25,7 @@ def _reason(feature: str) -> str:
 class WalletModel:
     def __init__(self, estimator, metadata: dict):
         self._estimator = estimator
+        self._lock = threading.Lock()       # scoring is CPU-bound: parallel calls only slow each other down
         self._features = tuple(metadata["features"])
         self._medians = tuple(metadata["medians"])
         self._calibrator = Calibrator(metadata["t_medium"], metadata["t_high"])
@@ -61,6 +63,7 @@ class WalletModel:
         """Calibrated score, and the features whose replacement by their training median lowers it the most."""
         x = to_vector(req, self._features)
         batch = [x] + [x[:i] + [m] + x[i + 1:] for i, m in enumerate(self._medians)]
-        raw = [float(p) for p in self._estimator.predict_proba(batch)[:, 1]]
+        with self._lock:
+            raw = [float(p) for p in self._estimator.predict_proba(batch)[:, 1]]
         drops = sorted(((raw[0] - r, name) for r, name in zip(raw[1:], self._features)), key=lambda d: -d[0])
         return self._calibrator.apply(raw[0]), [_reason(n) for drop, n in drops[:MAX_REASONS] if drop > 1e-9]

@@ -30,6 +30,7 @@ from experiments.simulator.run import simulate
 
 HERE = Path(__file__).parent
 SIMULATOR = HERE.parent / "simulator"
+FEATURE_CODE = HERE.parent / "features" / "wallet.py"
 FROZEN_FILES = ("config.yaml", "config.py", "normal.py", "fraud.py", "run.py")
 TRAIN, VAL, TEST = (31, 120), (121, 150), (151, 180)
 FEATURES = {"F0": F0, "F1": F1}
@@ -99,8 +100,14 @@ def require_frozen(ctx: Context) -> None:
         raise SystemExit(f"the simulator changed after {ctx.lock.name} was written: every result must be redone")
 
 
+def cache_path(ctx: Context, seed: int, shift: float) -> Path:
+    """Named after the simulator and the feature code, so a change to either never reuses old features."""
+    code = hashlib.sha256(FEATURE_CODE.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return ctx.data / f"features-{simulator_hash()[:10]}-{code[:10]}-u{ctx.cfg.users}-s{seed}-d{shift}.parquet"
+
+
 def load(ctx: Context, seed: int, shift: float = 0.0, allow_test: bool = False) -> Data:
-    path = ctx.data / f"features-{simulator_hash()[:10]}-u{ctx.cfg.users}-s{seed}-d{shift}.parquet"
+    path = cache_path(ctx, seed, shift)
     if not path.exists():
         r = simulate(replace(ctx.cfg, shift=shift), seed)
         x = build_features(r.transactions, r.users)
