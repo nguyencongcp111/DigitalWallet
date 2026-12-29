@@ -8,7 +8,8 @@ bên cạnh, nằm trong `results/wallet/` và `results/paysim/`.
 - Trên dữ liệu ví mô phỏng, **Random Forest thắng bộ luật** theo tiêu chí chốt trước: ở mức báo nhầm 0,5%, bắt được 80,2%
   giao dịch gian lận so với 40,5%.
 - Lợi thế đó **giảm mạnh với kiểu gian lận chưa từng học**, và ở hai kiểu (S4, S7) bộ luật còn tốt hơn.
-- Ở ngưỡng đang đóng gói, mô hình cảnh báo nhầm nhiều ở **khoản lớn gửi người nhận mới**.
+- Ngưỡng cảnh báo đã được chọn lại (29/12/2026): ở mức làm phiền tương đương bộ luật, mô hình bắt được 57% so với 19% trên tập
+  chọn, nhưng vẫn **bỏ sót gần hết** một số kiểu gian lận chưa từng học.
 - Vì vậy hệ thống chạy ở chế độ `shadow`: mô hình chấm điểm và được ghi lại, bộ luật vẫn quyết định.
 
 ## Cách làm
@@ -105,19 +106,63 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
   không ảnh hưởng giao dịch.
 - **Mọi lần chấm** được lưu vào bảng `risk_evaluations` của Payment (đầu vào, quyết định, điểm shadow).
 
-**Cái giá khi bật `model`** (`serving_tradeoff.csv`, tập chọn, seed 42, ngưỡng HIGH đang đóng gói):
+## Chọn ngưỡng HIGH (29/12/2026)
 
-| Nhóm giao dịch | Báo nhầm: bộ luật | Báo nhầm: mô hình | Bắt được: bộ luật | Bắt được: mô hình |
+Bản đóng gói đầu tiên (1.0.0) đặt HIGH ở mức báo nhầm 0,5% và hỏi thêm mật khẩu quá nhiều. Bản 1.1.0 dùng **cùng mô hình**, chỉ đổi
+ngưỡng HIGH. Quy tắc được commit trước khi chạy (`4053c1a`, `experiments/threshold.py`): trong 7 mức từ 0,05% đến 0,5%, lấy mức cao
+nhất mà khoản bình thường từ 5 triệu gửi người nhận mới không bị hỏi nhiều hơn bộ luật. Chỉ dùng tập chọn, trung bình 5 seed; ngưỡng
+đặt trên một nửa số tài khoản và đo trên nửa còn lại (`threshold_tradeoff.csv`).
+
+| | Bộ luật | Mô hình, 0,5% (cũ) | Mô hình, 0,1% | **Mô hình, 0,05% (chọn)** |
 |---|---|---|---|---|
-| Tất cả | 0,05% | 0,5% | 22% | 91% |
-| Từ 5 triệu | 3,0% | 18,5% | 32% | 97% |
-| Từ 5 triệu, người nhận mới | 8,3% | **57,4%** | 42% | 98% |
+| Báo nhầm, tất cả | 0,06% | 0,50% | 0,10% | 0,05% |
+| Báo nhầm, từ 5 triệu | 3,3% | 19,8% | 4,8% | 2,7% |
+| Báo nhầm, từ 5 triệu gửi người nhận mới | 9,0% | 62,8% | 15,5% | **8,6%** |
+| Bắt được, tất cả | 19% | 80% | 63% | **57%** |
+| Cảnh báo HIGH trên 1.000 giao dịch | 1,9 | 10,4 | 5,2 | 4,3 |
 
-- Bật `model` với ngưỡng này sẽ tăng số lần bắt nhập lại mật khẩu từ 1,8 lên 10,3 trên 1.000 giao dịch, và hơn một nửa khoản
-  lớn bình thường gửi người nhận mới sẽ bị hỏi thêm.
-- **Nếu giữ đúng mức báo nhầm hiện nay của bộ luật (0,05%), mô hình vẫn bắt được 71% so với 22%.** Trước khi bật `model` nên cân
-  nhắc nâng ngưỡng; việc đó cần chọn trên dữ liệu chọn, không phải trên tập kiểm tra.
-- Số liệu tập chọn của seed 42 hơi lạc quan, vì ngưỡng và tham số được chọn trên chính tập này.
+- Ở mức làm phiền tương đương bộ luật, mô hình bắt được **gấp khoảng ba lần**. Đổi lại, nó bỏ sót nhiều hơn so với ngưỡng cũ.
+- Bắt được theo seed dao động từ 48% đến 70%; seed 42 (mô hình đóng gói) là seed tốt nhất. Mỗi ngưỡng dựa trên rất ít khoản báo
+  nhầm (khoảng 25 trên 48.000), nên mức báo nhầm thật có thể lệch. Ở seed 45, nhóm trên bị hỏi nhiều hơn bộ luật một chút
+  (9,0% so với 8,4%).
+- 0,05% là mức thấp nhất được thử.
+
+**Kiểu gian lận chưa từng học, ở ngưỡng mới** (`threshold_unseen.csv`, tập chọn, trung bình 5 seed):
+
+| | S1 | S2 | S3 | S4 | S5 | S6 | S7 |
+|---|---|---|---|---|---|---|---|
+| Bộ luật | 11% | 0% | 2% | **49%** | **30%** | 0% | **34%** |
+| Mô hình | 42% | 1% | 3% | 33% | **0%** | 17% | 7% |
+
+Đây là lý do chính để **chưa thay bộ luật bằng mô hình**: gặp kiểu gian lận mới, mô hình ở ngưỡng này kém rõ ở S4, S5, S7. Phương án
+kết hợp hai bên được đo ở mục sau.
+
+Tập kiểm tra không được mở lại. Các kết quả RQ2 và RQ3 ở trên vẫn là so sánh tại mức báo nhầm 0,5%, không phải hiệu quả ở ngưỡng
+mới. Tham số mô hình đã được chọn trên tập chọn của seed 42, nên số liệu ở mục này vẫn hơi lạc quan.
+
+## Kết hợp bộ luật và mô hình (29/12/2026)
+
+Phương án: HIGH khi bộ luật **hoặc** mô hình báo HIGH. Kết hợp chỉ có thể thêm cảnh báo, nên nó được so với mô hình chạy một mình ở
+ngưỡng nới ra cho **báo nhầm bằng nhau**. Tiêu chí commit trước khi chạy (`bbe4a96`, `experiments/combined.py`): đáng dùng khi bắt
+được nhiều hơn ở gian lận chưa từng học và kém không quá 2 điểm ở gian lận đã học. Chỉ dùng tập chọn, trung bình 5 seed
+(`combined.csv`, `combined_unseen.csv`); mô hình ở ngưỡng đang đóng gói (0,05%).
+
+| | Bộ luật | Mô hình | **Kết hợp** | Mô hình, báo nhầm bằng kết hợp |
+|---|---|---|---|---|
+| Báo nhầm, tất cả | 0,06% | 0,05% | 0,10% | 0,10% |
+| Báo nhầm, từ 5 triệu gửi người nhận mới | 9,0% | 8,6% | 14,8% | 15,3% |
+| Cảnh báo HIGH trên 1.000 giao dịch | 1,9 | 4,3 | 4,9 | 5,2 |
+| Bắt được, gian lận đã học | 19% | 57% | 58,6% | **63,3%** |
+| Bắt được, gian lận chưa học (trung bình 7 kiểu) | 18% | 15% | **30,8%** | 20,9% |
+
+- **Không đạt tiêu chí** ở cả bốn mức đã thử (0,01%; 0,02%; 0,05%; 0,1%): luôn thắng ở gian lận chưa học, nhưng kém 4,7 điểm ở
+  gian lận đã học. Mức 0,1% trượt sát nút (kém 2,1 điểm). Ở mức đang
+  đóng gói, cả hai chiều này đúng ở cả 5 seed.
+- Kết hợp giống một khoản bảo hiểm: thêm khoảng 10 điểm với gian lận mới, đổi lấy gần 5 điểm với gian lận quen thuộc. Phần được
+  thêm nằm ở S4 (75% so với 46%), S5 (30% so với 4%) và S7 (39% so với 9%); ở S1, S2, S3, S6 mô hình nới ngưỡng tốt hơn.
+- Khoản lớn bình thường gửi người nhận mới bị hỏi nhiều hơn hiện nay: 14,8% so với 9,0%.
+- Bộ luật và bộ mô phỏng do cùng một người viết, nên lợi thế của bộ luật ở kiểu gian lận "mới" có thể cao hơn thực tế.
+- Hệ thống giữ `shadow`; phương án kết hợp chưa được cài vào FDS.
 
 ## Hạn chế
 
@@ -125,7 +170,7 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
   gian lận thật.
 - Nhãn trong mô phỏng có ngay và gần như đầy đủ; thực tế nhãn đến chậm và thiếu. Riêng S4, các khoản *chuyển vào* tài khoản trung
   gian cố ý được gắn nhãn bình thường (như lừa đảo chưa bị báo), nên mô hình cảnh báo chúng thì bị tính là báo nhầm.
-- Tài khoản demo và E2E luôn mới tạo, nên mô hình thường chấm chúng rất cao. Trong demo S1, S6 mọi khoản đều HIGH theo mô hình;
+- Tài khoản demo và E2E luôn mới tạo, nên mô hình thường chấm chúng rất cao. Trong demo S1, S6 (bản 1.1.0) mô hình xếp HIGH 6/8 khoản;
   không dùng demo để đánh giá độ chính xác.
 - Mã `VERSION` của mô hình tăng thủ công; chưa có quy trình học lại tự động.
 
@@ -133,6 +178,9 @@ Tỉ lệ bắt được, trung bình 5 seed (`scenarios.csv`, `unseen_scenarios
 
 Ngày 25/12/2026: test FDS 36/36; test thực nghiệm 57 qua, 1 bỏ qua (so hai bản `parity_cases.json`, cần thư mục `backend/`, chạy
 trong CI); test Payment 42/42; E2E có kịch bản FDS ngừng: 113/113 check.
+
+Ngày 29/12/2026, sau khi đổi ngưỡng: test FDS 36/36; test thực nghiệm 65 qua, 1 bỏ qua; E2E có kịch bản FDS ngừng: 113/113.
+Không chạy lại test Payment vì mã Java không đổi. Độ trễ không đo lại vì file mô hình không đổi.
 
 ## Chạy lại
 
