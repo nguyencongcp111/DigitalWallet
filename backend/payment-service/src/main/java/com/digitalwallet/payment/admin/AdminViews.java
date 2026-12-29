@@ -58,4 +58,14 @@ public final class AdminViews {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ComparisonView(List<String> models, String model, int labelled, SideCounts rules, SideCounts ml,
                                  List<Cell> matrix) {}
+
+    /** {@code bankCharged} is null for transfers: no bank is involved. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record StuckItem(UUID transactionId, String type, BigDecimal amount, Instant createdAt, Instant stuckSince,
+                            int attempts, String reason, Boolean bankCharged) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Outcome(String status, String failureReason) {}
+
+    public record Summary(long openCases, long stuck) {}
 }
