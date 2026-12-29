@@ -50,3 +50,19 @@ def test_steps_run_without_opening_the_test_window_and_export_uses_the_choice(tm
     assert strict["t_high"] > loose["t_high"] and strict["sha256"] == loose["sha256"]
     assert strict["t_medium"] == loose["t_medium"]
     assert json.loads((tmp_path / "a" / "metadata.json").read_text())["fpr_high"] == 0.001
+
+
+def test_unseen_scenario_is_hidden_from_training_and_from_the_threshold(tmp_path, monkeypatch):
+    ctx = run.Context.small(results=tmp_path / "results", data=tmp_path / "data", lock=tmp_path / "lock.json", seeds=(42,))
+    run.freeze(ctx)
+    run.write_json(ctx.results / "decision.json", {
+        "feature_set": "F1", "candidate": "rf", "params": {"n_estimators": 5, "min_samples_leaf": 2}})
+    run.write_json(ctx.results / "threshold.json", {"fpr_high": 0.001})
+    train, sizes = run.load(ctx, 42).train, []
+    monkeypatch.setattr(threshold, "fit_model", lambda m, x, y, p, s: sizes.append(len(x)) or _fit(m, x, y, p, s))
+    table = threshold.unseen(ctx)
+    assert sizes == [int((train.scenario != k).sum()) for k in threshold.SCENARIOS]
+    assert list(table.scenario) == list(threshold.SCENARIOS) and table.model.dropna().between(0, 1).all()
+
+
+_fit = threshold.fit_model

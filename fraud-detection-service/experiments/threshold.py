@@ -1,6 +1,7 @@
 """Chooses the HIGH threshold of the packaged model on the validation window; the test window is never read.
 
-    python -m experiments.threshold
+    python -m experiments.threshold            choose the threshold
+    python -m experiments.threshold unseen     then: recall per fraud scenario the model never learned
 
 Rule, fixed before the first run: among BUDGETS take the largest false positive rate at which normal transfers of 5M or
 more to a new recipient are stopped no more often than by the rules today (mean of the seeds). Only HIGH asks the user
@@ -8,6 +9,7 @@ for the password again, so only HIGH is chosen here. Thresholds are cross-fitted
 on the other half.
 """
 import json
+import sys
 
 import numpy as np
 import pandas as pd
@@ -16,7 +18,7 @@ from experiments.evaluation import threshold_at_fpr
 from experiments.features.rules import rule_scores
 from experiments.model_zoo import fit_model, matrix
 from experiments.simulator.fraud import SCENARIOS
-from experiments.wallet.run import FEATURES, Context, load, require_frozen, write, write_json
+from experiments.wallet.run import FEATURES, Context, load, require_frozen, without_scenario, write, write_json
 
 BUDGETS = (0.0005, 0.001, 0.0015, 0.002, 0.003, 0.004, 0.005)
 RULES_HIGH, SPLITS = 0.70, 5
@@ -85,5 +87,26 @@ def main(ctx: Context) -> float:
     return chosen
 
 
+def unseen(ctx: Context) -> pd.DataFrame:
+    """Recall at the chosen false positive rate on each scenario when it is missing from training and from the threshold data."""
+    require_frozen(ctx)
+    decision = json.loads((ctx.results / "decision.json").read_text(encoding="utf-8"))
+    fpr = json.loads((ctx.results / "threshold.json").read_text(encoding="utf-8"))["fpr_high"]
+    names, rows = FEATURES[decision["feature_set"]], []
+    for seed in ctx.seeds:
+        d = load(ctx, seed)
+        v = d.val
+        rules = rule_scores(v) >= RULES_HIGH
+        for k in SCENARIOS:
+            tr, known, hit = without_scenario(d.train, k), (v.scenario != k).to_numpy(), (v.scenario == k).to_numpy()
+            s = fit_model(decision["candidate"], matrix(tr, names), tr.y, decision["params"], seed).score(matrix(v, names))
+            t = threshold_at_fpr(v.y[known], s[known], fpr)
+            rows.append({"seed": seed, "scenario": k, "n": int(hit.sum()), "rules": rules[hit].mean() if hit.any() else None,
+                         "model": (s[hit] >= t).mean() if hit.any() else None})
+    table = write(ctx, "threshold_unseen.csv", rows)
+    print(table.groupby("scenario")[["rules", "model"]].mean().round(3).to_string())
+    return table
+
+
 if __name__ == "__main__":
-    main(Context.full())
+    {"choose": main, "unseen": unseen}[sys.argv[1] if len(sys.argv) > 1 else "choose"](Context.full())

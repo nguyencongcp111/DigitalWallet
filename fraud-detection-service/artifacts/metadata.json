@@ -1,6 +1,6 @@
 {
   "name": "wallet-rf",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "features": [
     "amount",
     "fee",
@@ -34,9 +34,11 @@
     0.0
   ],
   "t_medium": 0.03638972028518891,
-  "t_high": 0.1721958696750188,
+  "t_high": 0.5113168780644833,
+  "fpr_medium": 0.02,
+  "fpr_high": 0.0005,
   "sklearn": "1.5.2",
   "xgboost": null,
-  "commit": "1b21e05",
+  "commit": "4053c1a",
   "sha256": "e87724ab7ffc7d607f3c7adc1d66876074c738af02fe4b958f509dc49fc530f6"
 }
