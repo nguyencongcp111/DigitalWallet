@@ -5,6 +5,7 @@ Reads OTP / verification codes from Mailpit. Standard library only.
 
     python scripts/development/e2e_test.py                 # main scenarios
     python scripts/development/e2e_test.py --fds-outage    # + Conditional Fail-open (stops/starts FDS)
+    python scripts/development/e2e_test.py --admin-only    # only the admin console scenario
 """
 import argparse
 import json
@@ -20,8 +21,9 @@ import urllib.error
 import urllib.request
 import uuid
 
-GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8080")
-MAILPIT = os.getenv("MAILPIT_URL", "http://localhost:8025")
+# 127.0.0.1, not localhost: the ports are published on IPv4 only and Windows loses 2 s per request trying ::1 first.
+GATEWAY = os.getenv("GATEWAY_URL", "http://127.0.0.1:8080")
+MAILPIT = os.getenv("MAILPIT_URL", "http://127.0.0.1:8025")
 COMPOSE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "infrastructure")
 
 
@@ -168,10 +170,114 @@ def risk_evaluations(tx_id):
     return json.loads(out.stdout)
 
 
+def get_text(path, token):
+    req = urllib.request.Request(GATEWAY + path, headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read().decode()
+
+
+def mark_stuck(tx_id):
+    """Puts a transaction of this test into the state left by ten failed automatic attempts (BH-13)."""
+    sql = (f"update transactions set status = 'NEEDS_REVIEW', processing_attempts = 10, failure_code = 'RETRIES_EXHAUSTED', "
+           f"failure_reason = 'E2E' where transaction_id = '{uuid.UUID(tx_id)}' and status = 'PENDING_OTP'")
+    out = subprocess.run(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "payment_db", "-At",
+                          "-c", sql], cwd=COMPOSE_DIR, capture_output=True, text=True, encoding="utf-8", timeout=60, check=True)
+    return out.stdout.strip() == "UPDATE 1"
+
+
+def admin_console():
+    """Blind labelling, comparison, retry and ledger check. Labels only the transfer it creates."""
+    print("== Admin console: access")
+    user, friend = register("Quản Trị Thử"), register("Người Nhận Thử")
+    for u in (user, friend):
+        s, _ = call("POST", "/api/auth/verify-email", {"code": mail_code(u["email"])}, token=u["token"])
+        check(s == 200, f"verify {u['name']}")
+    wallet = call("GET", "/api/wallets/me", token=friend["token"])[1]["walletNumber"]
+    for path in ("/api/admin/cases", "/api/%61dmin/cases", "/api/admin/ledger/integrity"):
+        s, r = call("GET", path, token=user["token"], headers={"X-Account-Role": "ADMIN"})
+        check(s == 403 and r["code"] == "FORBIDDEN", f"ordinary user on {path} -> 403, forged role header ignored")
+    check(call("GET", "/api/admin/cases")[0] == 401, "no token -> 401")
+    s, r = call("POST", "/api/auth/login", {"email": os.getenv("ADMIN_EMAIL", "admin@digital-wallet.local"),
+                                             "password": env_value("ADMIN_PASSWORD")})
+    check(s == 200 and r["account"]["role"] == "ADMIN", "administrator logs in")
+    admin = r["accessToken"]
+
+    print("== Admin console: blind labelling")
+    s, bank = call("POST", "/api/bank-accounts", {"bankCode": "VCB", "accountNumber": f"{random.randint(10**8, 10**9 - 1)}001"},
+                   token=user["token"])
+    s, tx, _ = create_and_confirm(user, "/api/deposits", {"linkedBankAccountId": bank["linkedBankAccountId"], "amount": 25000000})
+    check(tx["status"] == "COMPLETED", "deposit 25,000,000")
+    s, tx, _ = create_and_confirm(user, "/api/transfers", {"receiverWalletNumber": wallet, "amount": 20000000})
+    tid = tx["transactionId"]
+    check(tx["status"] == "PENDING_STEP_UP", "20,000,000 to a new recipient waits for step-up (rules HIGH)")
+    s, queue = call("GET", "/api/admin/cases", token=admin)
+    check(s == 200 and any(c["transactionId"] == tid for c in queue["items"]), "the transfer is in the labelling queue")
+    s, case = call("GET", f"/api/admin/cases/{tid}", token=admin)
+    seen = json.dumps([queue, case])
+    hidden = [w for w in ("score", "level", "reasons", "group", "status", "stepUp", "PENDING", "HIGH", "FDS", "wallet-rf",
+                          user["email"], user["name"], friend["name"], wallet) if w in seen]
+    check(s == 200 and not hidden, f"nothing about the machine or the people before a label {hidden or ''}")
+    check(case["evidence"]["balanceLeftPercent"] == 20.0 and "timesAverage30d" not in case["evidence"],
+          "evidence: 20% of the balance left, no average without history")
+    s, before = call("GET", "/api/admin/comparison", token=admin)
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(call(
+        "POST", f"/api/admin/cases/{tid}/labels", {"label": "FRAUD", "note": "ghi chú E2E"}, token=admin))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    answers.sort(key=lambda x: x[0])
+    check([a[0] for a in answers] == [200, 409] and answers[1][1]["code"] == "ALREADY_LABELLED",
+          "two labels at the same moment: one stored, one refused")
+    reveal = answers[0][1]
+    check(reveal["status"] == "PENDING_STEP_UP" and reveal["rules"]["level"] == "HIGH" and reveal["rules"]["verdict"] == "HIT"
+          and reveal["model"]["name"], "the label reveals rules, model and status")
+    s, r = call("POST", f"/api/admin/cases/{tid}/labels", {"label": "NORMAL", "correction": True}, token=admin)
+    check(s == 200 and [x["blind"] for x in r["labels"]] == [True, False], "a correction is kept next to the blind label")
+    s, after = call("GET", "/api/admin/comparison?version=" + reveal["model"]["name"], token=admin)
+    old = before["labelled"] if before.get("model") == after["model"] else 0
+    check(after["labelled"] == old + 1 and after["matrix"], "the comparison counts the blind label once")
+    s, r = call("GET", f"/api/admin/cases?state=labelled&label=NORMAL&rules=HIGH&version={reveal['model']['name']}", token=admin)
+    check(any(c["transactionId"] == tid for c in r["items"]), "labelled cases can be filtered")
+    csv = get_text("/api/admin/labels.csv", admin)
+    row = next(line for line in csv.splitlines() if line.startswith(tid))
+    check(row.endswith("FRAUD,NORMAL") and "accountId" not in csv and "E2E" not in csv, "CSV has the case, no account, no note")
+    call("POST", f"/api/transactions/{tid}/cancel", token=user["token"])
+
+    print("== Admin console: stuck transactions and ledger")
+    s, r = call("POST", f"/api/admin/stuck/{tid}/retry", token=admin)
+    check(s == 409 and r["code"] == "NOT_STUCK", "only a stuck transaction can be retried")
+    s, tx, _ = create_and_confirm(user, "/api/transfers", {"receiverWalletNumber": wallet, "amount": 50000}, otp=False)
+    tid = tx["transactionId"]
+    check(call("GET", f"/api/admin/stuck/{tid}", token=admin)[0] == 404, "the status of other transactions stays private")
+    check(mark_stuck(tid), "a transfer of this test is put in NEEDS_REVIEW")
+    s, r = call("GET", "/api/admin/stuck", token=admin)
+    check(any(x["transactionId"] == tid and x["attempts"] == 10 for x in r), "it is listed as stuck")
+    s, r = call("GET", "/api/admin/summary", token=admin)
+    check(s == 200 and r["stuck"] >= 1, "summary counts it")
+    funds = balance(user)
+    codes = sorted([call("POST", f"/api/admin/stuck/{tid}/retry", token=admin)[0] for _ in range(2)])
+    check(codes == [202, 409], "retry accepted once, the second click is refused")
+    tx = wait_final(user, tid)
+    check(tx["status"] == "COMPLETED" and balance(user) == funds - 50000, "the retry completes it and money moves once")
+    s, r = call("GET", f"/api/admin/stuck/{tid}", token=admin)
+    check(s == 200 and r["status"] == "COMPLETED", "the administrator sees the outcome")
+    s, r = call("GET", "/api/admin/ledger/integrity", token=admin)
+    check(s == 200 and r["ok"] and r["checkedAt"], "ledger balanced")
+    check(call("GET", "/api/wallets/me", token=admin)[0] == 404, "the administrator has no wallet")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fds-outage", action="store_true")
+    ap.add_argument("--admin-only", action="store_true")
     args = ap.parse_args()
+
+    if args.admin_only:
+        admin_console()
+        print(f"\nALL {passed} CHECKS PASSED")
+        return
 
     print("== Gateway security")
     s, _ = call("GET", "/api/wallets/me")
@@ -556,6 +662,8 @@ def main():
     out = subprocess.run(["docker", "compose", "exec", "-T", "fraud-detection-service", "python", "-c", probe],
                          cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=60).stdout.split()
     check(out == ["401", "401"], f"FDS and BPS require the service token (BH-17) ({out})")
+
+    admin_console()
 
     print("== Ledger reconciliation")
     for u in (a, b, c, d, e):
