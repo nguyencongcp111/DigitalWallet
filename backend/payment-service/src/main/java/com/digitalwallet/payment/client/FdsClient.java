@@ -1,6 +1,7 @@
 package com.digitalwallet.payment.client;
 
 import com.digitalwallet.payment.config.PaymentProperties;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -15,13 +16,15 @@ public class FdsClient {
                                     int accountAgeDays,
                                     // Used by the ML model only; null = deposit or no history
                                     Double amountToAvg30d, Integer distinctRecipients24h,
-                                    Integer distinctSendersToReceiver24h, Double minutesSinceLastDeposit) {
+                                    Integer distinctSendersToReceiver24h, Double minutesSinceLastDeposit,
+                                    // Not sent: false when accountAgeDays is 0 only because Auth did not answer
+                                    @JsonIgnore boolean accountAgeKnown) {
         /** Without the ML-only features. */
         public EvaluationRequest(UUID transactionId, String transactionType, UUID accountId, BigDecimal amount,
                                  BigDecimal fee, BigDecimal senderBalance, boolean newRecipient, int txCountLastHour,
                                  BigDecimal amountLast24h, int hourOfDay, int accountAgeDays) {
             this(transactionId, transactionType, accountId, amount, fee, senderBalance, newRecipient, txCountLastHour,
-                    amountLast24h, hourOfDay, accountAgeDays, null, null, null, null);
+                    amountLast24h, hourOfDay, accountAgeDays, null, null, null, null, true);
         }
     }
 

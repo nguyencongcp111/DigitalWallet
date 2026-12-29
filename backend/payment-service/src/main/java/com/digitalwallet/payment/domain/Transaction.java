@@ -52,6 +52,10 @@ public class Transaction {
     /** Automatic re-executions by the reconciler (audit BH-13). */
     @Column(name = "processing_attempts", nullable = false)
     private int processingAttempts;
+    /** First time this transaction was handed to an administrator. */
+    @Column(name = "review_since")
+    private Instant reviewSince;
+
     @Column(name = "next_attempt_at")
     private Instant nextAttemptAt;
     @Column(name = "evaluation_status")
@@ -178,6 +182,7 @@ public class Transaction {
             failureReason = "Đã thử xử lý tự động " + processingAttempts + " lần, cần kiểm tra thủ công";
             nextAttemptAt = null;
             touch();
+            if (reviewSince == null) reviewSince = updatedAt;
             return false;
         }
         long factor = 1L << Math.min(processingAttempts - 1, 20);
@@ -193,6 +198,7 @@ public class Transaction {
      */
     public boolean retryOnce(int maxAttempts) {
         if (status != TransactionStatus.NEEDS_REVIEW) return false;
+        if (reviewSince == null) reviewSince = updatedAt;
         status = TransactionStatus.PROCESSING;
         processingAttempts = maxAttempts - 1;
         failureCode = null;

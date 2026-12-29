@@ -41,7 +41,8 @@ async function send(method: string, path: string, body?: unknown): Promise<strin
     throw new ApiError(0, 'NETWORK_ERROR', 'Không kết nối được tới máy chủ');
   }
   if (res.ok) return text;
-  if (res.status === 401 && token) onUnauthorized();
+  // Also without a token: another tab signed out. A late answer to an older token must not end a newer session.
+  if (res.status === 401 && path !== '/auth/login' && tokenStore.get() === token) onUnauthorized();
   let error: { code?: string; message?: string } = {};
   try {
     error = JSON.parse(text);

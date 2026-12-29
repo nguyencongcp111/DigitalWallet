@@ -11,13 +11,14 @@ export function usePolling<T>(load: () => Promise<T>, ms: number) {
   const [loading, setLoading] = useState(true);
   const request = useRef(0);      // only the newest request may write
   const running = useRef(false);
+  const latest = useRef(load);    // a reload kept by an older render still loads what is on screen now
 
   const reload = useCallback(async () => {
     const mine = ++request.current;
     running.current = true;
     setLoading(true);
     try {
-      const result = await load();
+      const result = await latest.current();
       if (mine !== request.current) return;
       setData(result);
       setError(null);
@@ -29,9 +30,10 @@ export function usePolling<T>(load: () => Promise<T>, ms: number) {
         setLoading(false);
       }
     }
-  }, [load]);
+  }, []);
 
   useEffect(() => {
+    latest.current = load;
     void reload();
     const refresh = () => {
       if (!document.hidden && !running.current) void reload();
@@ -44,7 +46,7 @@ export function usePolling<T>(load: () => Promise<T>, ms: number) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reload, ms]);
+  }, [load, reload, ms]);
 
   return { data, error, loading, reload };
 }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,12 +31,12 @@ class RiskServiceTest {
     private final Transaction tx = Transaction.transfer(UUID.randomUUID(), UUID.randomUUID(), "1111111111", "A",
             UUID.randomUUID(), "2222222222", "B", new BigDecimal("100000"), BigDecimal.ZERO, null, "key");
     private final TransactionRepository txs = mock(TransactionRepository.class);
+    private final AuthClient auth = mock(AuthClient.class);
     private RiskService risk;
 
     @BeforeEach
     void setUp() {
         when(txs.sumTransfers(any(), any(), any())).thenReturn(BigDecimal.ZERO);
-        AuthClient auth = mock(AuthClient.class);
         when(auth.account(any())).thenReturn(new AuthClient.AccountInfo(tx.getInitiatorAccountId(), "A", "a@example.test",
                 "ACTIVE", true, Instant.now().minusSeconds(86_400 * 30)));
         WalletClient wallets = mock(WalletClient.class);
@@ -78,6 +79,18 @@ class RiskServiceTest {
         when(fds.evaluate(any())).thenReturn(low(null));
         doThrow(new IllegalStateException("db")).when(recorder).record(any(), any(), any());
         assertThat(risk.assess(tx).riskLevel()).isEqualTo("LOW");
+    }
+
+    @Test
+    void anUnknownAccountAgeIsScoredAsBeforeButMarked() {
+        when(fds.evaluate(any())).thenReturn(low(null));
+        risk.assess(tx);
+        when(auth.account(any())).thenThrow(new IllegalStateException("Auth is down"));
+        risk.assess(tx);
+        var sent = ArgumentCaptor.forClass(FdsClient.EvaluationRequest.class);
+        verify(fds, times(2)).evaluate(sent.capture());
+        assertThat(sent.getAllValues()).extracting(FdsClient.EvaluationRequest::accountAgeDays).containsExactly(30, 0);
+        assertThat(sent.getAllValues()).extracting(FdsClient.EvaluationRequest::accountAgeKnown).containsExactly(true, false);
     }
 
     @Test

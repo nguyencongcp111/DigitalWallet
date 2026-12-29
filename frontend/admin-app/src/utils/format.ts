@@ -7,6 +7,8 @@ const twoDecimals = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, m
 export const count = (v: number) => integer.format(v);
 export const money = (v: number) => `${new Intl.NumberFormat('vi-VN').format(v)}\u00a0₫`;
 export const decimal = (v: number) => oneDecimal.format(v);
+/** For a ratio: something small is not nothing. */
+export const times = (v: number) => (v >= 1 ? `Gấp ${decimal(v)} lần` : v < 0.05 ? 'Dưới 0,1 lần' : `Bằng ${decimal(v)} lần`);
 export const score = (v: number) => twoDecimals.format(v);
 
 const two = (n: number) => String(n).padStart(2, '0');
