@@ -20,7 +20,7 @@ Thực nghiệm mô hình phát hiện giao dịch bất thường và đưa mô
 - Thiếu file mô hình: `shadow` ghi cảnh báo và chạy như `rules`; `model` từ chối khởi động.
 - Mô hình chỉ được nạp khi mã băm SHA-256 và phiên bản scikit-learn khớp `artifacts/metadata.json`.
 - Điểm mô hình được quy đổi sang thang của Payment: báo nhầm 2% ↔ 0,40 (MEDIUM), 0,5% ↔ 0,70 (HIGH; đổi thành 0,05%
-  từ bản 1.1.0, xem `Update_29_Dec_26.md`).
+  từ bản 1.1.0, xem mục "Chọn ngưỡng HIGH" trong `REPORT.md`).
 
 ## 3. Payment
 

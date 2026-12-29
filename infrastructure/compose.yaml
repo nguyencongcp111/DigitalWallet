@@ -105,6 +105,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - run python scripts/development/init_env.py to create infrastructure/.env}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
       OTP_PEPPER: ${OTP_PEPPER:?OTP_PEPPER is required - run python scripts/development/init_env.py to create infrastructure/.env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@digital-wallet.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required - run python scripts/development/init_env.py to create infrastructure/.env}
       REGISTER_MAX_PER_IP_PER_HOUR: "200"   # dev: E2E / PoC register many accounts; service default is 10 (BH-18)
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -147,7 +149,7 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8080
       PAYMENT_SERVICE_URL: http://payment-service:8080
       WALLET_SERVICE_URL: http://wallet-ledger-service:8080
-      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000,http://localhost:5174,http://localhost:3001
       REDIS_HOST: redis                 # token revocation state (audit BH-11)
     depends_on:
       redis: { condition: service_healthy }
@@ -164,6 +166,14 @@ services:
       - api-gateway
     ports:
       - "127.0.0.1:3000:80"
+
+  admin-web:
+    build: ../frontend/admin-app
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+    ports:
+      - "127.0.0.1:3001:80"
 
 volumes:
   pgdata:

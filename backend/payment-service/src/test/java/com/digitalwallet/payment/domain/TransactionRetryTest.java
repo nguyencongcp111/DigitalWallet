@@ -43,4 +43,32 @@ class TransactionRetryTest {
         assertThat(t.getFailureCode()).isEqualTo("RETRIES_EXHAUSTED");
         assertThat(t.getProcessingAttempts()).isEqualTo(3);
     }
+
+    /** Admin console: one more attempt, then the reconciler hands it back. */
+    @Test
+    void retryOnceGivesOneAttempt() {
+        Transaction t = processing();
+        Instant now = Instant.now();
+        Duration d = Duration.ofSeconds(1);
+        for (int i = 0; i < 3; i++) t.registerRetry(3, d, d, now);
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.NEEDS_REVIEW);
+        assertThat(t.retryOnce(3)).isTrue();
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.PROCESSING);
+        assertThat(t.getProcessingAttempts()).isEqualTo(2);
+        assertThat(t.getFailureCode()).isNull();
+        assertThat(t.getFailureReason()).isNull();
+        assertThat(t.registerRetry(3, d, d, now)).isFalse();
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.NEEDS_REVIEW);
+    }
+
+    @Test
+    void retryOnceOnlyFromNeedsReview() {
+        for (TransactionStatus s : TransactionStatus.values()) {
+            if (s == TransactionStatus.NEEDS_REVIEW) continue;
+            Transaction t = processing();
+            t.moveTo(s);
+            assertThat(t.retryOnce(3)).isFalse();
+            assertThat(t.getStatus()).isEqualTo(s);
+        }
+    }
 }

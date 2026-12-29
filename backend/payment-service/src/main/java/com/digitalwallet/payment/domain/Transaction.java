@@ -187,6 +187,21 @@ public class Transaction {
         return true;
     }
 
+    /**
+     * Administrator's retry: back to PROCESSING with exactly one attempt left, so an unknown outcome returns to
+     * NEEDS_REVIEW at the reconciler's next look. False when the transaction is not waiting for a review.
+     */
+    public boolean retryOnce(int maxAttempts) {
+        if (status != TransactionStatus.NEEDS_REVIEW) return false;
+        status = TransactionStatus.PROCESSING;
+        processingAttempts = maxAttempts - 1;
+        failureCode = null;
+        failureReason = null;
+        nextAttemptAt = null;
+        touch();
+        return true;
+    }
+
     public boolean isDueForRetry(Instant now) { return nextAttemptAt == null || !nextAttemptAt.isAfter(now); }
     public int getProcessingAttempts() { return processingAttempts; }
     public Instant getNextAttemptAt() { return nextAttemptAt; }

@@ -46,6 +46,12 @@ public class BpsClient {
                 .retrieve().body(PaymentResponse.class));
     }
 
+    /** What the bank did with an earlier charge; 404 PAYMENT_NOT_FOUND when it never received one. */
+    public PaymentResponse payment(UUID txId) {
+        return Remote.call("bank-payment-simulator", () -> client.get().uri("/api/v1/payments/{id}", txId)
+                .retrieve().body(PaymentResponse.class));
+    }
+
     public PaymentResponse refund(UUID txId) {
         return Remote.call("bank-payment-simulator", () -> client.post().uri("/api/v1/payments/{id}/refund", txId)
                 .retrieve().body(PaymentResponse.class));

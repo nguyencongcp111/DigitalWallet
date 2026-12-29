@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 public interface AccountRepository extends JpaRepository<Account, UUID> {
     Optional<Account> findByEmail(String email);
     boolean existsByEmail(String email);
+    boolean existsByRole(Account.Role role);
 
     /** Serializes email changes, OTP issuing and OTP verification for one account (review A2). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

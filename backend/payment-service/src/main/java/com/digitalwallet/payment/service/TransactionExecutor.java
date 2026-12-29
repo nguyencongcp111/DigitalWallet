@@ -60,16 +60,23 @@ public class TransactionExecutor {
             fail(tx.getId(), "BANK_ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản ngân hàng liên kết");
             return;
         }
-        if (!bank.isActive() && tx.getBankReference() == null) {   // audit BH-14: unlinked before the bank was charged
-            fail(tx.getId(), "BANK_ACCOUNT_UNLINKED", "Tài khoản ngân hàng đã bị huỷ liên kết");
-            return;
-        }
         // 1) Money must actually leave the (simulated) bank before the wallet is credited.
         if (tx.getBankReference() == null) {
             BpsClient.PaymentResponse p;
             try {
-                p = bps.charge(tx.getId(), bank.getBankCode(), bank.getAccountNumber(), tx.getAmount(), tx.getDescription());
+                // Unlinked (audit BH-14): never charge, but an earlier attempt may have done so and lost the reply. Ask.
+                p = bank.isActive()
+                        ? bps.charge(tx.getId(), bank.getBankCode(), bank.getAccountNumber(), tx.getAmount(), tx.getDescription())
+                        : bps.payment(tx.getId());
             } catch (RemoteBusinessException e) {
+                if (!bank.isActive()) {
+                    if ("PAYMENT_NOT_FOUND".equals(e.getCode())) {
+                        fail(tx.getId(), "BANK_ACCOUNT_UNLINKED", "Tài khoản ngân hàng đã bị huỷ liên kết");
+                    } else {
+                        log.warn("Deposit {} bank did not say whether it was charged: {}", tx.getId(), e.getMessage());
+                    }
+                    return;
+                }
                 fail(tx.getId(), "BANK_REJECTED", e.getMessage());
                 return;
             } catch (RemoteUnavailableException e) {

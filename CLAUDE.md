@@ -26,6 +26,7 @@ trong repo: file này, `README.md` và `docs/overview/update/Update_*.md`.
 | `fraud-detection-service` | FastAPI | Risk score: bộ luật quyết định, ML chấm kèm (`FDS_MODEL_MODE=shadow`) |
 | `bank-payment-simulator` | FastAPI + SQLite | Ngân hàng giả lập |
 | `frontend/web-app` | React 18 + TS + Vite | Giao diện |
+| `frontend/admin-app` | React 18 + TS + Vite | Trang quản trị (cổng 3001): gán nhãn, giao dịch kẹt, so sánh, sổ cái |
 
 Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile của web).
 
@@ -55,6 +56,14 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
   định nghĩa ở **hai nơi phải khớp**: `RiskService.features` (Java) và `experiments/features/wallet.py`; sửa một bên phải sửa bên
   kia, `parity_cases.json` (hai bản giống nhau) và học lại mô hình.
 - Không sửa bộ sinh dữ liệu đã đóng băng (`experiments/simulator/`, có `config.lock.json`). Chi tiết: `Update_25_Dec_26.md`.
+- Quyền quản trị: gateway kiểm tra `/api/admin/**` theo đường dẫn đã giải mã, xoá `X-Account-Role` của client rồi gắn lại; Payment và
+  Wallet kiểm tra lần nữa. Không thêm endpoint quản trị nằm ngoài `/api/admin/**`.
+- Gán nhãn mù: trước khi hồ sơ có nhãn, API không được trả điểm, mức, lý do, nhóm, trạng thái hay danh tính. Nhãn đầu tiên không bao
+  giờ bị ghi đè; phần so sánh chỉ dùng nhãn đầu tiên. Mẫu đối chứng chọn theo `evaluation_id`: không gửi id này ra API.
+- Thử lại giao dịch kẹt: chỉ từ `NEEDS_REVIEW`, dùng lại đúng các khoá idempotency cũ, mỗi lần bấm là một lần chạy, ghi `admin_actions`.
+  Quản trị viên không sửa được số dư.
+- Nạp tiền thiếu `bank_reference` nghĩa là **chưa rõ** đã trừ tiền chưa. Tài khoản đã huỷ liên kết thì hỏi BPS (`GET /payments/{id}`),
+  không đánh `FAILED` khi chưa có câu trả lời.
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
   luôn sai vì chuyện này.
 - Ngày sinh: 01/01/1930 ≤ dob < hôm nay (frontend `utils/format.ts` + backend `@BirthYearAfter`, `@Past`).
@@ -78,7 +87,7 @@ python scripts/development/init_env.py      # lần đầu trên mỗi máy: t�
 docker compose -f infrastructure/compose.yaml up -d --build
 ```
 
-Web http://localhost:3000 · Gateway http://localhost:8080 · Mailpit http://localhost:8025 · Postgres
+Web http://localhost:3000 · Quản trị http://localhost:3001 · Gateway http://localhost:8080 · Mailpit http://localhost:8025 · Postgres
 `localhost:15432`. Sau khi Docker khởi động lại, một số container (Mailpit, FDS) có thể dừng — chạy lại
 `up -d` cho cả stack rồi kiểm tra `docker compose ps -a`.
 
@@ -90,10 +99,10 @@ Sau mỗi thay đổi, chạy các bước liên quan và báo kết quả thậ
 | Unit test Java (có JDK 21) | `cd backend/<service> && ./mvnw -B test` |
 | Python | `cd fraud-detection-service && python -m pytest -q` (tương tự `bank-payment-simulator`) |
 | Thực nghiệm FDS (Docker) | `cd fraud-detection-service && docker compose -f experiments/compose.yaml run --rm ml python -m pytest tests experiments/tests -q` |
-| Frontend | `cd frontend/web-app && npx tsc -b` |
-| E2E (stack phải đang chạy) | `python3 scripts/development/e2e_test.py` và `--fds-outage` |
+| Frontend | `cd frontend/web-app && npx tsc -b` (tương tự `frontend/admin-app`) |
+| E2E (stack phải đang chạy) | `python3 scripts/development/e2e_test.py --fds-outage`; chỉ phần quản trị: `--admin-only` (vài giây) |
 
-- E2E mất ~3 phút (có một lần chờ 61 giây cooldown gửi lại OTP). Mọi check phải `PASSED`.
+- E2E mất ~100 giây (có một lần chờ 61 giây cooldown gửi lại OTP). Mọi check phải `PASSED`.
 - Windows: đặt `PYTHONIOENCODING=utf-8` khi chạy E2E (console cp1252 không in được tiếng Việt).
   Trong Git Bash, `docker run -v` cần `MSYS_NO_PATHCONV=1` và đường dẫn dạng `C:/...`.
 - Sau khi sửa service nào thì build lại service đó: `docker compose -f infrastructure/compose.yaml up -d --build <service>`.

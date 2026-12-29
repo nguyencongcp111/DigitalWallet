@@ -19,7 +19,12 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      signIn(await api.login(email, password));
+      const t = await api.login(email, password);
+      if (t.account.role === 'ADMIN') {   // has no wallet; drop the session again
+        void api.logout(t.accessToken);
+        throw new Error('Đây là tài khoản quản trị. Vui lòng dùng trang quản trị.');
+      }
+      signIn(t);
       navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
