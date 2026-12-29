@@ -9,6 +9,7 @@ import java.util.UUID;
 @Table(name = "accounts")
 public class Account {
     public enum Status { ACTIVE, INACTIVE, LOCKED }
+    public enum Role { USER, ADMIN }
 
     @Id
     @Column(name = "account_id")
@@ -27,6 +28,9 @@ public class Account {
     private Status status = Status.ACTIVE;
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private Role role = Role.USER;
     /** Incremented on every email change; OTPs issued for an older version are no longer valid. */
     @Column(name = "email_version", nullable = false)
     private int emailVersion;
@@ -44,6 +48,14 @@ public class Account {
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.passwordHash = passwordHash;
+    }
+
+    /** Administrator of the admin console: no wallet, no email to verify. */
+    public static Account admin(String email, String passwordHash) {
+        Account a = new Account("Quản trị viên", null, email, null, passwordHash);
+        a.role = Role.ADMIN;
+        a.emailVerified = true;
+        return a;
     }
 
     public void updateProfile(String fullName, LocalDate dob, String phoneNumber) {
@@ -73,6 +85,7 @@ public class Account {
     public String getPhoneNumber() { return phoneNumber; }
     public String getPasswordHash() { return passwordHash; }
     public Status getStatus() { return status; }
+    public Role getRole() { return role; }
     public boolean isEmailVerified() { return emailVerified; }
     public int getEmailVersion() { return emailVersion; }
     public Instant getCreatedAt() { return createdAt; }

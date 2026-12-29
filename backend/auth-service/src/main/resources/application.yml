@@ -30,6 +30,9 @@ app:
     ttl-minutes: ${JWT_TTL_MINUTES:60}
     issuer: digital-wallet-auth
   otp-pepper: ${OTP_PEPPER}
+  admin:                                # admin console: created once, when no administrator exists
+    email: ${ADMIN_EMAIL:admin@digital-wallet.local}
+    password: ${ADMIN_PASSWORD}
   mail-from: ${MAIL_FROM:no-reply@digital-wallet.local}
   wallet-service-url: ${WALLET_SERVICE_URL:http://localhost:8083}
   register:

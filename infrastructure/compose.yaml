@@ -105,6 +105,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - run python scripts/development/init_env.py to create infrastructure/.env}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
       OTP_PEPPER: ${OTP_PEPPER:?OTP_PEPPER is required - run python scripts/development/init_env.py to create infrastructure/.env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@digital-wallet.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required - run python scripts/development/init_env.py to create infrastructure/.env}
       REGISTER_MAX_PER_IP_PER_HOUR: "200"   # dev: E2E / PoC register many accounts; service default is 10 (BH-18)
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
