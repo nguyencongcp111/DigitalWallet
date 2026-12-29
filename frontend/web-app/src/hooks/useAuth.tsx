@@ -30,7 +30,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      setAccount(await api.me());
+      const me = await api.me();
+      if (me.role === 'ADMIN') signOut();   // an administrator has no wallet
+      else setAccount(me);
     } catch (e) {
       // Only an invalid/expired session logs the user out; transient errors keep the token.
       if (e instanceof ApiError && e.status === 401) signOut();

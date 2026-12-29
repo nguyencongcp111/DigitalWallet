@@ -67,5 +67,5 @@ public final class AdminViews {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Outcome(String status, String failureReason) {}
 
-    public record Summary(long openCases, long stuck) {}
+    public record Summary(long openCases, long labelledCases, long stuck) {}
 }

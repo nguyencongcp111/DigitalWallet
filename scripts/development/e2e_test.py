@@ -267,7 +267,7 @@ def admin_console():
     s, r = call("GET", "/api/admin/stuck", token=admin)
     check(any(x["transactionId"] == tid and x["attempts"] == 10 for x in r), "it is listed as stuck")
     s, r = call("GET", "/api/admin/summary", token=admin)
-    check(s == 200 and r["stuck"] >= 1, "summary counts it")
+    check(s == 200 and r["stuck"] >= 1 and r["labelledCases"] >= 1, "summary counts it, and the labelled case")
     funds = balance(user)
     codes = sorted([call("POST", f"/api/admin/stuck/{tid}/retry", token=admin)[0] for _ in range(2)])
     check(codes == [202, 409], "retry accepted once, the second click is refused")

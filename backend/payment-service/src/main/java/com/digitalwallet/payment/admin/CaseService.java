@@ -64,6 +64,8 @@ public class CaseService {
 
     public long countOpen() { return cases.countOpen(); }
 
+    public long countLabelled() { return cases.countLabelled(new Filter(null, null, null, null, null)); }
+
     public PageOf<CaseItem> labelled(int page, Label label, Group group, String rulesLevel, String modelLevel, String version) {
         int p = Math.max(page, 0);
         Filter f = new Filter(label, group, rulesLevel, modelLevel, version);

@@ -8,6 +8,7 @@ export interface Account {
   accountStatus: 'ACTIVE' | 'INACTIVE' | 'LOCKED';
   emailVerified: boolean;
   createdAt: string;
+  role: 'USER' | 'ADMIN';
 }
 
 export interface TokenResponse {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.digitalwallet.payment.admin.AdminViews.StuckItem;
 import com.digitalwallet.payment.common.ApiException;
@@ -41,6 +42,15 @@ class StuckServiceTest extends AdminDbTest {
 
     private Transaction stuckTransfer() {
         return needsReview(transfer(id(), UUID.randomUUID(), "4000000", NOW, TransactionStatus.NEEDS_REVIEW));
+    }
+
+    @Test
+    void summaryNumbersTheMenuAndTheTabs() {
+        CaseService cases = mock(CaseService.class);
+        when(cases.countOpen()).thenReturn(12L);
+        when(cases.countLabelled()).thenReturn(71L);
+        save(stuckTransfer());
+        assertThat(new AdminStuckController(stuck, cases).summary()).isEqualTo(new AdminViews.Summary(12, 71, 1));
     }
 
     private long actions(UUID tx) {

@@ -27,7 +27,7 @@ public class AdminStuckController {
     }
 
     @GetMapping("/summary")
-    public Summary summary() { return new Summary(cases.countOpen(), stuck.count()); }
+    public Summary summary() { return new Summary(cases.countOpen(), cases.countLabelled(), stuck.count()); }
 
     @GetMapping("/stuck")
     public List<StuckItem> list() { return stuck.list(); }

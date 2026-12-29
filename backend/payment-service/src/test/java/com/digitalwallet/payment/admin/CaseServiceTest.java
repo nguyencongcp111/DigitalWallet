@@ -205,6 +205,7 @@ class CaseServiceTest extends AdminDbTest {
         correct(tx, FRAUD);
         assertThat(cases.compare(null).labelled()).isZero();
         assertThat(cases.labelled(0, null, null, null, null, null).total()).isEqualTo(1);
+        assertThat(cases.countLabelled()).isEqualTo(1);
         assertThat(cases.labelled(0, null, null, "HIGH", "LOW", null).total()).isZero();   // a matrix cell lists what it counts
     }
 
