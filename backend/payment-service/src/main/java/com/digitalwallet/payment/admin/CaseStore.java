@@ -41,10 +41,13 @@ class CaseStore {
                  ORDER BY l.created_at DESC, l.evaluation_id DESC LIMIT 1))
             WHERE t.transaction_type = 'TRANSFER')
         """;
-    /** 26 of 256 random id prefixes, about 10% of the transfers nobody raised; stable between requests. */
+    /**
+     * 26 of 256 random id prefixes, about 10% of the transfers nobody raised; stable between requests. It follows the
+     * evaluation id, which is never sent out: the transaction id is on the page and would tell which cases were raised.
+     */
     private static final String OPEN = """
         first_label IS NULL AND evaluation_status = 'EVALUATED' AND shadow_score IS NOT NULL
-        AND (case_group <> 'CONTROL' OR CAST(transaction_id AS VARCHAR(36)) < '1a')""";
+        AND (case_group <> 'CONTROL' OR CAST(evaluation_id AS VARCHAR(36)) < '1a')""";
     private static final String NEWEST_FIRST = " ORDER BY created_at DESC, transaction_id";
 
     record Scored(String name, BigDecimal score, String level, List<String> reasons) {}

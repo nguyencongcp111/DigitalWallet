@@ -35,8 +35,9 @@ abstract class AdminDbTest {
     @Autowired TestEntityManager em;
     @Autowired JdbcTemplate jdbc;
 
-    /** An id outside the control sample. */
-    static UUID id() { return UUID.fromString("ff" + UUID.randomUUID().toString().substring(2)); }
+    static UUID id() { return UUID.randomUUID(); }
+
+    static UUID idStartingWith(String prefix) { return UUID.fromString(prefix + UUID.randomUUID().toString().substring(2)); }
 
     static Transaction transfer(UUID id, UUID receiver, String amount, Instant at, TransactionStatus status) {
         Transaction t = Transaction.transfer(SENDER, WALLET, "1111111111", "Nguyen Van A", receiver, "2222222222", "Tran Thi B",
@@ -64,7 +65,10 @@ abstract class AdminDbTest {
     }
 
     UUID evaluate(UUID tx, String status, String rules, String ml, String mlModel, String features, Instant at) {
-        UUID id = UUID.randomUUID();
+        return evaluate(idStartingWith("ff"), tx, status, rules, ml, mlModel, features, at);   // outside the control sample
+    }
+
+    UUID evaluate(UUID id, UUID tx, String status, String rules, String ml, String mlModel, String features, Instant at) {
         jdbc.update("""
                 INSERT INTO risk_evaluations (evaluation_id, transaction_id, features, evaluation_status, risk_score, risk_level,
                     model, reasons, step_up_required, shadow_score, shadow_level, shadow_model, shadow_reasons, created_at)

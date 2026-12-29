@@ -188,10 +188,10 @@ def get_text(path, token):
         return r.read().decode()
 
 
-def mark_stuck(tx_id):
+def mark_stuck(tx_id, status="PENDING_OTP"):
     """Puts a transaction of this test into the state left by ten failed automatic attempts (BH-13)."""
     sql = (f"update transactions set status = 'NEEDS_REVIEW', processing_attempts = 10, failure_code = 'RETRIES_EXHAUSTED', "
-           f"failure_reason = 'E2E' where transaction_id = '{uuid.UUID(tx_id)}' and status = 'PENDING_OTP'")
+           f"failure_reason = 'E2E', bank_reference = null where transaction_id = '{uuid.UUID(tx_id)}' and status = '{status}'")
     out = subprocess.run(["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "payment_db", "-At",
                           "-c", sql], cwd=COMPOSE_DIR, capture_output=True, text=True, encoding="utf-8", timeout=60, check=True)
     return out.stdout.strip() == "UPDATE 1"
@@ -219,6 +219,7 @@ def admin_console():
                    token=user["token"])
     s, tx, _ = create_and_confirm(user, "/api/deposits", {"linkedBankAccountId": bank["linkedBankAccountId"], "amount": 25000000})
     check(tx["status"] == "COMPLETED", "deposit 25,000,000")
+    deposit = tx["transactionId"]
     s, tx, _ = create_and_confirm(user, "/api/transfers", {"receiverWalletNumber": wallet, "amount": 20000000})
     tid = tx["transactionId"]
     check(tx["status"] == "PENDING_STEP_UP", "20,000,000 to a new recipient waits for step-up (rules HIGH)")
@@ -275,6 +276,14 @@ def admin_console():
     check(tx["status"] == "COMPLETED" and balance(user) == funds - 50000, "the retry completes it and money moves once")
     s, r = call("GET", f"/api/admin/stuck/{tid}", token=admin)
     check(s == 200 and r["status"] == "COMPLETED", "the administrator sees the outcome")
+    # The bank charged the deposit, its answer was lost, and the owner unlinked the bank account since.
+    check(mark_stuck(deposit, "COMPLETED"), "a charged deposit without its bank reference is put in NEEDS_REVIEW")
+    s, _ = call("DELETE", f"/api/bank-accounts/{bank['linkedBankAccountId']}", token=user["token"])
+    funds = balance(user)
+    s, _ = call("POST", f"/api/admin/stuck/{deposit}/retry", token=admin)
+    tx = wait_final(user, deposit)
+    check(s == 202 and tx["status"] == "COMPLETED" and balance(user) == funds,
+          "bank account unlinked: the retry asks the bank, completes, and credits nothing twice")
     s, r = call("GET", "/api/admin/ledger/integrity", token=admin)
     check(s == 200 and r["ok"] and r["checkedAt"], "ledger balanced")
     check(call("GET", "/api/wallets/me", token=admin)[0] == 404, "the administrator has no wallet")

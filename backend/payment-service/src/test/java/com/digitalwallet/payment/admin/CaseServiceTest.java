@@ -49,12 +49,18 @@ class CaseServiceTest extends AdminDbTest {
         });
     }
 
+    private UUID quiet(String transactionPrefix, String evaluationPrefix) {
+        UUID tx = save(transfer(idStartingWith(transactionPrefix), UUID.randomUUID(), "1", NOW, TransactionStatus.COMPLETED));
+        evaluate(idStartingWith(evaluationPrefix), tx, "EVALUATED", "LOW", "MEDIUM", "wallet-rf:1.1.0", FEATURES, NOW);
+        return tx;
+    }
+
     // ---- queue
     @Test
     void groupsOfTheQueue() {
         UUID rulesOnly = scored("HIGH", "LOW"), modelOnly = scored("LOW", "HIGH"), both = scored("HIGH", "HIGH");
-        UUID control = scored(UUID.fromString("19" + UUID.randomUUID().toString().substring(2)), "LOW", "MEDIUM");
-        UUID notSampled = scored(UUID.fromString("1a" + UUID.randomUUID().toString().substring(2)), "LOW", "MEDIUM");
+        // The sample follows the evaluation id. The transaction id is on the page before the label, so it must say nothing.
+        UUID control = quiet("ff", "19"), notSampled = quiet("00", "1a");
         assertThat(open()).containsExactlyInAnyOrder(rulesOnly, modelOnly, both, control).doesNotContain(notSampled);
         assertThat(cases.open(0).total()).isEqualTo(4);
         assertThat(label(rulesOnly, FRAUD).group()).isEqualTo(DISAGREE);
