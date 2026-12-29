@@ -160,6 +160,18 @@ def compose(*args):
     subprocess.run(["docker", "compose", *args], cwd=COMPOSE_DIR, check=True, capture_output=True, timeout=180)
 
 
+def wait_for_fds(timeout=40):
+    """The next scenarios expect scored transfers, so a restarted FDS must answer Payment first."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        out = subprocess.run(["docker", "compose", "exec", "-T", "payment-service", "wget", "-qO-",
+                              "http://fraud-detection-service:8000/health"], cwd=COMPOSE_DIR, capture_output=True, timeout=30)
+        if out.returncode == 0:
+            return
+        time.sleep(0.5)
+    raise RuntimeError("FDS did not come back")
+
+
 def risk_evaluations(tx_id):
     """Read-only look at what Payment recorded for a transaction."""
     sql = (f"select coalesce(json_agg(r order by created_at), '[]') from risk_evaluations r "
@@ -530,6 +542,7 @@ def main():
             call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
         finally:
             compose("start", "fraud-detection-service")
+            wait_for_fds()
 
     print("== Email change invalidates pending transaction OTPs (A2/A4)")
     s, tx = call("POST", "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 5000}, token=a["token"],
