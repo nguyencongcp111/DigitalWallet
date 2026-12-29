@@ -17,6 +17,7 @@ def test_exported_model_serves_the_scores_it_was_trained_for(tmp_path):
     run.freeze(ctx)
     run.write_json(ctx.results / "decision.json", {
         "feature_set": "F1", "candidate": "rf", "params": {"n_estimators": 15, "min_samples_leaf": 2}})
+    run.write_json(ctx.results / "threshold.json", {"fpr_high": 0.005})
     export.export(ctx, tmp_path / "artifacts", commit="abc1234")
     meta = json.loads((tmp_path / "artifacts" / "metadata.json").read_text())
     assert meta["name"] == "wallet-rf" and meta["commit"] == "abc1234" and 0 < meta["t_medium"] < meta["t_high"]
