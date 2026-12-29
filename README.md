@@ -85,7 +85,7 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Vấn đề | Quyết định |
 |---|---|
 | Xác thực tăng cường khi HIGH | **Phương án A** — xác thực khuôn mặt mô phỏng trên giao diện (không dùng camera) |
-| Thuật toán FDS | `FDS_MODEL_MODE`: `rules`, `shadow` (mặc định của stack: bộ luật quyết định, Random Forest chỉ chấm kèm), `model`. Ngưỡng HIGH của mô hình được chọn sao cho không hỏi thêm mật khẩu nhiều hơn bộ luật (`Update_29_Dec_26.md`). Kết quả so sánh: `fraud-detection-service/experiments/results/REPORT.md` |
+| Thuật toán FDS | `FDS_MODEL_MODE`: `rules`, `shadow` (mặc định của stack: bộ luật quyết định, Random Forest chỉ chấm kèm), `model`. Ngưỡng HIGH của mô hình được chọn sao cho không hỏi thêm mật khẩu nhiều hơn bộ luật (mục "Chọn ngưỡng HIGH" trong báo cáo). Kết quả so sánh: `fraud-detection-service/experiments/results/REPORT.md` |
 | Lưu kết quả chấm rủi ro | Bảng `risk_evaluations` (payment_db): đầu vào, quyết định và điểm shadow của mỗi lần chấm; ghi lỗi không chặn giao dịch |
 | Ngưỡng rủi ro | `MEDIUM ≥ 0.40`, `HIGH ≥ 0.70` (biến môi trường của FDS) |
 | Chính sách theo mức rủi ro | LOW/MEDIUM: thực hiện (ghi nhận); HIGH: yêu cầu xác thực bổ sung |
