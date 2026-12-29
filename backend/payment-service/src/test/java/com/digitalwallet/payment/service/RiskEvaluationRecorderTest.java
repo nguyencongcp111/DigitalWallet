@@ -21,9 +21,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RiskEvaluationRecorderTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final UUID txId = UUID.randomUUID();
-    private final FdsClient.EvaluationRequest features = new FdsClient.EvaluationRequest(txId, "TRANSFER", UUID.randomUUID(),
-            new BigDecimal("100000"), BigDecimal.ZERO, new BigDecimal("5000000"), true, 1, new BigDecimal("20000"), 10, 30,
-            0.5, 2, 3, null);
+    private FdsClient.EvaluationRequest features = features(30, true);
+
+    private FdsClient.EvaluationRequest features(int ageDays, boolean ageKnown) {
+        return new FdsClient.EvaluationRequest(txId, "TRANSFER", UUID.randomUUID(), new BigDecimal("100000"), BigDecimal.ZERO,
+                new BigDecimal("5000000"), true, 1, new BigDecimal("20000"), 10, ageDays, 0.5, 2, 3, null, ageKnown);
+    }
 
     /** Like the application's mapper (application.yml), which drops nulls. */
     private final ObjectMapper springMapper = new ObjectMapper()
@@ -57,6 +60,18 @@ class RiskEvaluationRecorderTest {
                 List.of("FDS_UNAVAILABLE"), false), null);
         assertThat(args.subList(3, args.size())).isEqualTo(Arrays.asList("NOT_EVALUATED", null, null, "fallback-rules",
                 "FDS_UNAVAILABLE", false, null, null, null, null));
+    }
+
+    /** The value FDS was given stays, marked as unknown: it is not evidence of a brand-new account. */
+    @Test
+    void marksAnAccountAgeThatWasNotKnown() throws Exception {
+        features = features(0, false);
+        List<Object> args = record(new RiskAssessment("EVALUATED", BigDecimal.ZERO, "LOW", "m", List.of(), false), null);
+        JsonNode json = new ObjectMapper().readTree((String) args.get(2));
+        assertThat(json.get("accountAgeDays").asInt()).isZero();
+        assertThat(json.path("accountAgeKnown").asText()).isEqualTo("false");
+        assertThat(springMapper.writeValueAsString(features)).as("FDS receives the same request as before")
+                .contains("\"accountAgeDays\":0").doesNotContain("accountAgeKnown");
     }
 
     @Test

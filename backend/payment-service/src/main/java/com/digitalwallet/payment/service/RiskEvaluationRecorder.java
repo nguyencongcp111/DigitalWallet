@@ -4,6 +4,7 @@ import com.digitalwallet.payment.client.FdsClient;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -28,7 +29,9 @@ public class RiskEvaluationRecorder {
     public void record(FdsClient.EvaluationRequest features, RiskAssessment decision, FdsClient.Shadow shadow) {
         String input;
         try {
-            input = json.writeValueAsString(features);
+            ObjectNode node = json.valueToTree(features);
+            if (!features.accountAgeKnown()) node.put("accountAgeKnown", false);   // accountAgeDays stays what FDS was given
+            input = json.writeValueAsString(node);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("features are not serialisable", e);
         }

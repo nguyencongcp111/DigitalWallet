@@ -13,6 +13,8 @@ import com.digitalwallet.payment.domain.Transaction;
 import com.digitalwallet.payment.domain.TransactionStatus;
 import com.digitalwallet.payment.service.TransactionExecutor;
 import com.digitalwallet.payment.service.TxStore;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -82,6 +84,29 @@ class StuckServiceTest extends AdminDbTest {
         assertThat(items.get(1).attempts()).isEqualTo(10);
         assertThat(items.get(1).reason()).contains("10 lần");
         assertThat(stuck.count()).isEqualTo(2);
+    }
+
+    @Test
+    void aFailedRetryKeepsTheWaitingTimeAndIsCounted() {
+        Transaction old = stuckTransfer();
+        ReflectionTestUtils.setField(old, "updatedAt", NOW.minusSeconds(172_800));
+        save(old);
+        Transaction young = stuckTransfer();
+        ReflectionTestUtils.setField(young, "updatedAt", NOW.minusSeconds(60));
+        save(young);
+        for (int i = 0; i < 2; i++) {
+            stuck.retry(old.getId(), ADMIN);
+            store.withLock(old.getId(), t -> t.registerRetry(10, Duration.ofSeconds(1), Duration.ofSeconds(1), Instant.now()));
+            em.flush();
+        }
+        List<StuckItem> items = stuck.list();
+        assertThat(items).extracting(StuckItem::transactionId).containsExactly(old.getId(), young.getId());
+        assertThat(items.get(0).stuckSince()).isEqualTo(NOW.minusSeconds(172_800));
+        assertThat(items.get(0).attempts()).isEqualTo(10);
+        assertThat(items.get(0).retries()).isEqualTo(2);
+        assertThat(items.get(0).lastRetryAt()).isAfterOrEqualTo(NOW);
+        assertThat(items.get(1).retries()).isZero();
+        assertThat(items.get(1).lastRetryAt()).isNull();
     }
 
     @Test

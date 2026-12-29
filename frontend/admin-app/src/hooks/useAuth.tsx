@@ -45,9 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [end]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => {
-      if (tokenStore.get()) end('Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.');
-    });
+    setUnauthorizedHandler(() => end('Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.'));
     check();
   }, [end, check]);
 

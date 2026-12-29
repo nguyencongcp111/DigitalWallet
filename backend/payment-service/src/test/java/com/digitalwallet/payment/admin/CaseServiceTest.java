@@ -136,6 +136,20 @@ class CaseServiceTest extends AdminDbTest {
     }
 
     @Test
+    void anAccountAgeNobodyKnewIsNotShownAsZero() {
+        UUID tx = save(transfer(id(), UUID.randomUUID(), "1", NOW, TransactionStatus.COMPLETED));
+        evaluate(tx, "EVALUATED", "HIGH", "LOW", "wallet-rf:1.1.0",
+                "{\"amount\":7,\"accountAgeDays\":0,\"accountAgeKnown\":false}", NOW);
+        assertThat(cases.get(tx).evidence().accountAgeDays()).isNull();
+        label(tx, FRAUD);
+        assertThat(cases.csv().split("\n")[1]).startsWith(tx + "," + NOW + ",7,,,,,,,,,,,,");
+
+        UUID today = save(transfer(id(), UUID.randomUUID(), "1", NOW, TransactionStatus.COMPLETED));
+        evaluate(today, "EVALUATED", "HIGH", "LOW", "wallet-rf:1.1.0", "{\"accountAgeDays\":0}", NOW);
+        assertThat(cases.get(today).evidence().accountAgeDays()).isZero();
+    }
+
+    @Test
     void unknownStaysUnknown() {
         for (String features : List.of("{\"amount\":1,\"fee\":0,\"senderBalance\":null,\"amountToAvg30d\":null}", "{}",
                 "{\"amount\":1,\"fee\":0,\"senderBalance\":0}")) {

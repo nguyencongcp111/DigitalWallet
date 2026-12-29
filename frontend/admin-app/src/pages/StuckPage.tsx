@@ -102,7 +102,10 @@ export function StuckPage() {
                     <td className="num"><strong>{money(s.amount)}</strong></td>
                     <td title={dateTime(s.stuckSince)}>{ago(s.stuckSince)}</td>
                     <td className="num">{s.attempts} lần</td>
-                    <td>{s.reason ?? 'Không rõ'}</td>
+                    <td>
+                      {s.reason ?? 'Không rõ'}
+                      {s.lastRetryAt && <small title={dateTime(s.lastRetryAt)}>Đã thử lại {s.retries} lần từ trang này, gần nhất {ago(s.lastRetryAt)}</small>}
+                    </td>
                     <td>{bank(s.bankCharged)}</td>
                     <td className="action" aria-live="polite">
                       {r && r.phase !== 'running'

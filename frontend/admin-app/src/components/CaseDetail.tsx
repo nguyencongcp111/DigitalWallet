@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, messageOf } from '../services/api';
 import type { CaseDetail as Case, Evidence, Label } from '../types';
-import { count, dateTime, decimal, duration, money } from '../utils/format';
+import { count, dateTime, decimal, duration, money, times } from '../utils/format';
 import { History } from './History';
 import { LabelForm } from './LabelForm';
 import { Reveal, Sealed } from './Reveal';
@@ -25,7 +25,7 @@ function EvidenceList({ e }: { e: Evidence }) {
         <dl>
           <Row name="Người nhận" value={show(e.newRecipient, (v) => (v ? 'Chưa từng chuyển' : 'Đã từng chuyển'))} />
           <Row name={e.timesAverage30d === undefined ? 'Số tiền so với mức trung bình 30 ngày' : 'Số tiền'} missing={none}
-            value={show(e.timesAverage30d, (v) => `${v >= 1 ? 'Gấp' : 'Bằng'} ${decimal(v)} lần mức trung bình 30 ngày`)} />
+            value={show(e.timesAverage30d, (v) => `${times(v)} mức trung bình 30 ngày`)} />
           <Row name="Số dư còn lại sau giao dịch" value={show(e.balanceLeftPercent, (v) => `${decimal(v)}%`)} />
         </dl>
       </section>

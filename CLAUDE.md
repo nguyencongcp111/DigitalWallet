@@ -61,7 +61,9 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
 - Gán nhãn mù: trước khi hồ sơ có nhãn, API không được trả điểm, mức, lý do, nhóm, trạng thái hay danh tính. Nhãn đầu tiên không bao
   giờ bị ghi đè; phần so sánh chỉ dùng nhãn đầu tiên. Mẫu đối chứng chọn theo `evaluation_id`: không gửi id này ra API.
 - Thử lại giao dịch kẹt: chỉ từ `NEEDS_REVIEW`, dùng lại đúng các khoá idempotency cũ, mỗi lần bấm là một lần chạy, ghi `admin_actions`.
-  Quản trị viên không sửa được số dư.
+  Quản trị viên không sửa được số dư. `transactions.review_since` giữ thời điểm kẹt đầu tiên, thử lại không đặt lại.
+- Tuổi tài khoản không lấy được từ Auth: vẫn gửi FDS giá trị 0 như cũ (không đổi quyết định, không đổi feature), nhưng
+  `risk_evaluations.features` ghi thêm `accountAgeKnown: false`; trang quản trị hiện "Không rõ", CSV để trống.
 - Nạp tiền thiếu `bank_reference` nghĩa là **chưa rõ** đã trừ tiền chưa. Tài khoản đã huỷ liên kết thì hỏi BPS (`GET /payments/{id}`),
   không đánh `FAILED` khi chưa có câu trả lời.
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP

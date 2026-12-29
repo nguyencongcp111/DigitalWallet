@@ -266,7 +266,8 @@ def admin_console():
     check(call("GET", f"/api/admin/stuck/{tid}", token=admin)[0] == 404, "the status of other transactions stays private")
     check(mark_stuck(tid), "a transfer of this test is put in NEEDS_REVIEW")
     s, r = call("GET", "/api/admin/stuck", token=admin)
-    check(any(x["transactionId"] == tid and x["attempts"] == 10 for x in r), "it is listed as stuck")
+    first = next((x for x in r if x["transactionId"] == tid), None)
+    check(first and first["attempts"] == 10 and first["retries"] == 0, "it is listed as stuck, never retried")
     s, r = call("GET", "/api/admin/summary", token=admin)
     check(s == 200 and r["stuck"] >= 1 and r["labelledCases"] >= 1, "summary counts it, and the labelled case")
     funds = balance(user)
@@ -276,6 +277,15 @@ def admin_console():
     check(tx["status"] == "COMPLETED" and balance(user) == funds - 50000, "the retry completes it and money moves once")
     s, r = call("GET", f"/api/admin/stuck/{tid}", token=admin)
     check(s == 200 and r["status"] == "COMPLETED", "the administrator sees the outcome")
+    check(mark_stuck(tid, "COMPLETED"), "the same transfer is put back in NEEDS_REVIEW")
+    s, r = call("GET", "/api/admin/stuck", token=admin)
+    again = next(x for x in r if x["transactionId"] == tid)
+    check(again["stuckSince"] == first["stuckSince"] and again["retries"] == 1 and again["lastRetryAt"],
+          "a retry that did not settle it keeps the waiting time and is counted")
+    funds = balance(user)
+    s, _ = call("POST", f"/api/admin/stuck/{tid}/retry", token=admin)
+    check(s == 202 and wait_final(user, tid)["status"] == "COMPLETED" and balance(user) == funds,
+          "a second retry completes it without moving money again")
     # The bank charged the deposit, its answer was lost, and the owner unlinked the bank account since.
     check(mark_stuck(deposit, "COMPLETED"), "a charged deposit without its bank reference is put in NEEDS_REVIEW")
     s, _ = call("DELETE", f"/api/bank-accounts/{bank['linkedBankAccountId']}", token=user["token"])

@@ -46,14 +46,19 @@ public class StuckService {
     /** The longest waiting first. */
     public List<StuckItem> list() {
         return jdbc.query("""
-                SELECT transaction_id, transaction_type, amount, created_at, updated_at, processing_attempts, failure_reason,
-                       bank_reference FROM transactions
-                WHERE status = 'NEEDS_REVIEW' ORDER BY updated_at, transaction_id LIMIT 200""", (rs, i) -> {
+                SELECT t.transaction_id, t.transaction_type, t.amount, t.created_at, t.processing_attempts, t.failure_reason,
+                       t.bank_reference, COALESCE(t.review_since, t.updated_at) AS stuck_since, r.retries, r.last_retry
+                FROM transactions t
+                LEFT JOIN (SELECT transaction_id, count(*) AS retries, max(created_at) AS last_retry FROM admin_actions
+                           WHERE action = 'RETRY' GROUP BY transaction_id) r ON r.transaction_id = t.transaction_id
+                WHERE t.status = 'NEEDS_REVIEW' ORDER BY stuck_since, t.transaction_id LIMIT 200""", (rs, i) -> {
             String type = rs.getString("transaction_type");
+            OffsetDateTime lastRetry = rs.getObject("last_retry", OffsetDateTime.class);
             return new StuckItem(rs.getObject("transaction_id", UUID.class), type, rs.getBigDecimal("amount"),
                     rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                    rs.getObject("updated_at", OffsetDateTime.class).toInstant(), rs.getInt("processing_attempts"),
-                    rs.getString("failure_reason"), "DEPOSIT".equals(type) ? rs.getString("bank_reference") != null : null);
+                    rs.getObject("stuck_since", OffsetDateTime.class).toInstant(), rs.getInt("processing_attempts"),
+                    rs.getString("failure_reason"), "DEPOSIT".equals(type) ? rs.getString("bank_reference") != null : null,
+                    rs.getInt("retries"), lastRetry == null ? null : lastRetry.toInstant());
         });
     }
 

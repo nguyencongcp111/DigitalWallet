@@ -270,6 +270,7 @@ textarea:focus-visible, input:not([type='radio']):focus-visible { outline-offset
 .stuck th:last-child, .stuck td:last-child { padding-right: 20px; }
 .stuck .num { text-align: right; white-space: nowrap; }
 .stuck td:nth-child(5) { min-width: 200px; }
+.stuck td small { display: block; }
 .stuck .action { text-align: right; min-width: 170px; }
 .stuck tr { transition: opacity 200ms var(--ease-out); }
 .stuck .leaving { opacity: 0; }

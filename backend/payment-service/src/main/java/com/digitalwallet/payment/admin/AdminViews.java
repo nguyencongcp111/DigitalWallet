@@ -59,10 +59,13 @@ public final class AdminViews {
     public record ComparisonView(List<String> models, String model, int labelled, SideCounts rules, SideCounts ml,
                                  List<Cell> matrix) {}
 
-    /** {@code bankCharged} is null for transfers: no bank is involved. */
+    /**
+     * {@code bankCharged} is null for transfers: no bank is involved. {@code retries} counts what administrators asked for,
+     * {@code attempts} what the system tried by itself.
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record StuckItem(UUID transactionId, String type, BigDecimal amount, Instant createdAt, Instant stuckSince,
-                            int attempts, String reason, Boolean bankCharged) {}
+                            int attempts, String reason, Boolean bankCharged, int retries, Instant lastRetryAt) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Outcome(String status, String failureReason) {}

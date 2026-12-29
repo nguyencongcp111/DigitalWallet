@@ -72,10 +72,12 @@ public class RiskService {
         int hour = now.atZone(props.zone()).getHour();
 
         int ageDays = 0;
+        boolean ageKnown = false;
         BigDecimal balance = null;
         try {
             Instant created = auth.account(tx.getInitiatorAccountId()).createdAt();
             ageDays = (int) Duration.between(created, now).toDays();
+            ageKnown = true;
         } catch (Exception e) {
             log.debug("account age unavailable: {}", e.getMessage());
         }
@@ -108,6 +110,6 @@ public class RiskService {
         }
         return new FdsClient.EvaluationRequest(tx.getId(), tx.getType().name(), tx.getInitiatorAccountId(),
                 tx.getAmount(), tx.getFee(), balance, newRecipient, txLastHour, last24h, hour, ageDays,
-                toAverage, recipients, senders, sinceDeposit);
+                toAverage, recipients, senders, sinceDeposit, ageKnown);
     }
 }

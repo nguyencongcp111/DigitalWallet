@@ -57,6 +57,8 @@ export interface StuckItem {
   reason?: string;
   /** Missing for transfers. */
   bankCharged?: boolean;
+  retries: number;
+  lastRetryAt?: string;
 }
 export interface Outcome { status: string; failureReason?: string }
 export interface Summary { openCases: number; labelledCases: number; stuck: number }
