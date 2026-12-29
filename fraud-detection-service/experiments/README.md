@@ -11,6 +11,7 @@ Kết quả và kết luận: [`results/REPORT.md`](results/REPORT.md). Chạy h
 | `ML python -m experiments.wallet.run final --rerun-reason "..."` | Đánh giá trên tập kiểm tra (đã dùng một lần; chạy lại phải ghi lý do) |
 | `ML python -m experiments.paysim.run` | PaySim (cần `datasets/paysim.csv`, xem `datasets/README.md`) |
 | `ML python -m experiments.threshold` | Chọn ngưỡng HIGH trên tập chọn; thêm `unseen` để đo kiểu gian lận chưa học |
+| `ML python -m experiments.combined scores <seed>`, rồi `... combined report` | So phương án "bộ luật hoặc mô hình" với mô hình một mình |
 | `ML python -m experiments.export --commit <sha>` | Đóng gói mô hình vào `artifacts/` |
 | `ML python -m experiments.serving_tradeoff` | Báo nhầm / bắt được ở ngưỡng đang đóng gói |
 

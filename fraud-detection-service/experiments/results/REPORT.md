@@ -134,11 +134,35 @@ nhất mà khoản bình thường từ 5 triệu gửi người nhận mới kh
 | Bộ luật | 11% | 0% | 2% | **49%** | **30%** | 0% | **34%** |
 | Mô hình | 42% | 1% | 3% | 33% | **0%** | 17% | 7% |
 
-Đây là lý do chính để **chưa thay bộ luật bằng mô hình**: gặp kiểu gian lận mới, mô hình ở ngưỡng này kém rõ ở S4, S5, S7. Kết hợp
-hai bên (HIGH khi một trong hai báo HIGH) có thể giữ được cả hai lợi thế, nhưng sẽ báo nhầm nhiều hơn và chưa được đo.
+Đây là lý do chính để **chưa thay bộ luật bằng mô hình**: gặp kiểu gian lận mới, mô hình ở ngưỡng này kém rõ ở S4, S5, S7. Phương án
+kết hợp hai bên được đo ở mục sau.
 
 Tập kiểm tra không được mở lại. Các kết quả RQ2 và RQ3 ở trên vẫn là so sánh tại mức báo nhầm 0,5%, không phải hiệu quả ở ngưỡng
 mới. Tham số mô hình đã được chọn trên tập chọn của seed 42, nên số liệu ở mục này vẫn hơi lạc quan.
+
+## Kết hợp bộ luật và mô hình (29/12/2026)
+
+Phương án: HIGH khi bộ luật **hoặc** mô hình báo HIGH. Kết hợp chỉ có thể thêm cảnh báo, nên nó được so với mô hình chạy một mình ở
+ngưỡng nới ra cho **báo nhầm bằng nhau**. Tiêu chí commit trước khi chạy (`bbe4a96`, `experiments/combined.py`): đáng dùng khi bắt
+được nhiều hơn ở gian lận chưa từng học và kém không quá 2 điểm ở gian lận đã học. Chỉ dùng tập chọn, trung bình 5 seed
+(`combined.csv`, `combined_unseen.csv`); mô hình ở ngưỡng đang đóng gói (0,05%).
+
+| | Bộ luật | Mô hình | **Kết hợp** | Mô hình, báo nhầm bằng kết hợp |
+|---|---|---|---|---|
+| Báo nhầm, tất cả | 0,06% | 0,05% | 0,10% | 0,10% |
+| Báo nhầm, từ 5 triệu gửi người nhận mới | 9,0% | 8,6% | 14,8% | 15,3% |
+| Cảnh báo HIGH trên 1.000 giao dịch | 1,9 | 4,3 | 4,9 | 5,2 |
+| Bắt được, gian lận đã học | 19% | 57% | 58,6% | **63,3%** |
+| Bắt được, gian lận chưa học (trung bình 7 kiểu) | 18% | 15% | **30,8%** | 20,9% |
+
+- **Không đạt tiêu chí** ở cả bốn mức đã thử (0,01%; 0,02%; 0,05%; 0,1%): luôn thắng ở gian lận chưa học, nhưng kém 4,7 điểm ở
+  gian lận đã học. Mức 0,1% trượt sát nút (kém 2,1 điểm). Ở mức đang
+  đóng gói, cả hai chiều này đúng ở cả 5 seed.
+- Kết hợp giống một khoản bảo hiểm: thêm khoảng 10 điểm với gian lận mới, đổi lấy gần 5 điểm với gian lận quen thuộc. Phần được
+  thêm nằm ở S4 (75% so với 46%), S5 (30% so với 4%) và S7 (39% so với 9%); ở S1, S2, S3, S6 mô hình nới ngưỡng tốt hơn.
+- Khoản lớn bình thường gửi người nhận mới bị hỏi nhiều hơn hiện nay: 14,8% so với 9,0%.
+- Bộ luật và bộ mô phỏng do cùng một người viết, nên lợi thế của bộ luật ở kiểu gian lận "mới" có thể cao hơn thực tế.
+- Hệ thống giữ `shadow`; phương án kết hợp chưa được cài vào FDS.
 
 ## Hạn chế
 
@@ -155,7 +179,7 @@ mới. Tham số mô hình đã được chọn trên tập chọn của seed 42
 Ngày 25/12/2026: test FDS 36/36; test thực nghiệm 57 qua, 1 bỏ qua (so hai bản `parity_cases.json`, cần thư mục `backend/`, chạy
 trong CI); test Payment 42/42; E2E có kịch bản FDS ngừng: 113/113 check.
 
-Ngày 29/12/2026, sau khi đổi ngưỡng: test FDS 36/36; test thực nghiệm 62 qua, 1 bỏ qua; E2E có kịch bản FDS ngừng: 113/113.
+Ngày 29/12/2026, sau khi đổi ngưỡng: test FDS 36/36; test thực nghiệm 65 qua, 1 bỏ qua; E2E có kịch bản FDS ngừng: 113/113.
 Không chạy lại test Payment vì mã Java không đổi. Độ trễ không đo lại vì file mô hình không đổi.
 
 ## Chạy lại
