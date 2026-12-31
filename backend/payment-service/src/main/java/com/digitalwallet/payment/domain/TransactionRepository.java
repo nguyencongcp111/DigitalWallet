@@ -29,6 +29,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     Page<Transaction> history(@Param("accountId") UUID accountId, @Param("walletId") UUID walletId,
                               @Param("type") TransactionType type, Pageable pageable);
 
+    /** Completed money in and out of one person, for the monthly totals; the same ownership rule as {@link #history}. */
+    @Query("""
+        select t from Transaction t
+        where (t.initiatorAccountId = :accountId or t.receiverWalletId = :walletId)
+          and t.status = com.digitalwallet.payment.domain.TransactionStatus.COMPLETED and t.createdAt >= :since""")
+    List<Transaction> completedSince(@Param("accountId") UUID accountId, @Param("walletId") UUID walletId,
+                                     @Param("since") Instant since);
+
     @Query("""
         select coalesce(sum(t.amount), 0) from Transaction t
         where t.initiatorAccountId = :accountId and t.type = com.digitalwallet.payment.domain.TransactionType.TRANSFER

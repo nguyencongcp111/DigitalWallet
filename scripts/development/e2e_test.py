@@ -522,6 +522,18 @@ def main():
     check(statuses == ["COMPLETED", "FAILED"], f"exactly one succeeds, the other fails at execution ({statuses})")
     check(balance(a) == bal - amt, "no overdraft: balance re-checked atomically")
 
+    print("== UC04 Monthly totals")
+    s, months = call("GET", "/api/transactions/summary?months=2", token=a["token"])
+    check(s == 200 and len(months) == 2 and months[0]["month"] > months[1]["month"], "two months, newest first")
+    done = [t for t in call("GET", "/api/transactions?size=100", token=a["token"])[1]["items"] if t["status"] == "COMPLETED"]
+    spent = sum(t["totalAmount"] for t in done if t["direction"] == "OUT")
+    received = sum(t["amount"] for t in done if t["direction"] == "IN")
+    # A was registered minutes ago, so both months together hold everything even when this runs at midnight.
+    check(spent > 0 and sum(m["out"] for m in months) == spent, f"money out matches the history ({spent:,.0f})")
+    check(received > 0 and sum(m["in"] for m in months) == received, f"money in matches the history ({received:,.0f})")
+    check(call("GET", "/api/transactions/summary?months=0", token=a["token"])[0] == 400, "months=0 rejected")
+    check(call("GET", "/api/transactions/summary")[0] == 401, "monthly totals need a token")
+
     print("== HIGH risk -> step-up (simulated face)")
     s, tx, _ = create_and_confirm(a, "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 30000000})
     check(tx["status"] == "COMPLETED", "deposit 30,000,000")

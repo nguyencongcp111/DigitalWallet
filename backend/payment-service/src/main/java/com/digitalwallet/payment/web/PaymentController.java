@@ -112,6 +112,12 @@ public class PaymentController {
         return history.history(me, type, page, size);
     }
 
+    @GetMapping("/transactions/summary")
+    public List<HistoryService.MonthTotal> summary(@RequestHeader("X-Account-Id") UUID me,
+                                                   @RequestParam(defaultValue = "6") int months) {
+        return history.summary(me, months);
+    }
+
     @GetMapping("/transactions/{id}")
     public TransactionView detail(@RequestHeader("X-Account-Id") UUID me, @PathVariable UUID id) {
         return history.detail(me, id);
