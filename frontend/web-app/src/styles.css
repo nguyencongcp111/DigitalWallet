@@ -191,11 +191,6 @@ input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: 0
 .row-label { color: var(--muted); flex-shrink: 0; }
 .row-value { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .reasons { font-size: 0.8rem; color: var(--muted); }
-.risk { font-weight: 600; }
-.risk-low { color: var(--ok); }
-.risk-medium { color: var(--wait); }
-.risk-high { color: var(--bad); }
-.risk-na { color: var(--muted); }
 
 /* ---- steps ---- */
 .steps { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; }

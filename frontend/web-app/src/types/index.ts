@@ -56,13 +56,6 @@ export interface Transaction {
     maskedAccountNumber: string;
     accountHolderName: string;
   };
-  risk?: {
-    evaluationStatus: 'EVALUATED' | 'NOT_EVALUATED';
-    riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
-    riskScore?: number;
-    reasons: string[];
-    model?: string;
-  };
   stepUpRequired?: boolean;
   stepUpMethod?: string;
   failureCode?: string;

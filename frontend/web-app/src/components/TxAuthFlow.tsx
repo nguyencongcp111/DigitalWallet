@@ -148,9 +148,7 @@ function PasswordStepUp({ tx, busy, error, onConfirm, onCancel }: {
     <form className="card" onSubmit={(e) => { e.preventDefault(); onConfirm(password); setPassword(''); }}>
       <h2>Xác thực bổ sung</h2>
       <Alert tone="warn">
-        Giao dịch {money(tx.amount)} được đánh giá có rủi ro{' '}
-        {tx.risk?.evaluationStatus === 'NOT_EVALUATED' ? '(theo quy tắc dự phòng)' : <strong>{tx.risk?.riskLevel}</strong>}.
-        Vui lòng nhập lại mật khẩu đăng nhập để tiếp tục.
+        Giao dịch {money(tx.amount)} này cần xác thực thêm. Vui lòng nhập mật khẩu đăng nhập.
       </Alert>
       <Field label="Mật khẩu">
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password"

@@ -1,8 +1,8 @@
 import type { Transaction } from '../types';
-import { RISK_REASON_LABEL, dateTime, money } from '../utils/format';
+import { dateTime, money } from '../utils/format';
 import { Row, StatusBadge } from './ui';
 
-export function TxSummary({ tx, showRisk = true }: { tx: Transaction; showRisk?: boolean }) {
+export function TxSummary({ tx }: { tx: Transaction }) {
   const isTransfer = tx.type === 'TRANSFER';
   return (
     <div className="rows">
@@ -30,21 +30,7 @@ export function TxSummary({ tx, showRisk = true }: { tx: Transaction; showRisk?:
       {tx.completedAt && <Row label="Thời gian hoàn tất">{dateTime(tx.completedAt)}</Row>}
       {tx.bankReference && <Row label="Mã tham chiếu ngân hàng"><code>{tx.bankReference}</code></Row>}
       {tx.failureReason && <Row label="Lý do">{tx.failureReason}</Row>}
-      {showRisk && tx.risk && (
-        <Row label="Đánh giá rủi ro (FDS)">
-          {tx.risk.evaluationStatus === 'EVALUATED' ? (
-            <span className={`risk risk-${tx.risk.riskLevel?.toLowerCase()}`}>
-              {tx.risk.riskLevel} · điểm {Number(tx.risk.riskScore ?? 0).toFixed(2)}
-            </span>
-          ) : (
-            <span className="risk risk-na">Chưa đánh giá được (dự phòng)</span>
-          )}
-          {tx.risk.reasons.length > 0 && (
-            <span className="reasons">{tx.risk.reasons.map((r) => RISK_REASON_LABEL[r] ?? r).join(' · ')}</span>
-          )}
-          {tx.stepUpMethod && <span className="reasons">Đã xác thực bổ sung: khuôn mặt (mô phỏng)</span>}
-        </Row>
-      )}
+      {tx.stepUpMethod && <Row label="Xác thực thêm">Đã xác thực thêm bằng mật khẩu</Row>}
     </div>
   );
 }

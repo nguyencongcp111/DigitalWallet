@@ -2,9 +2,9 @@ package com.digitalwallet.payment.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
+/** What a wallet user sees. The risk level, score and reasons stay inside: whoever reads them can probe for a way around. */
 public record TransactionView(
         UUID transactionId,
         String type,
@@ -17,7 +17,6 @@ public record TransactionView(
         Party sender,
         Party receiver,
         BankInfo bankAccount,
-        Risk risk,
         Boolean stepUpRequired,
         String stepUpMethod,
         String failureCode,
@@ -30,13 +29,11 @@ public record TransactionView(
     public record Party(String name, String walletNumber) {}
     public record BankInfo(UUID linkedBankAccountId, String bankCode, String bankName, String maskedAccountNumber,
                            String accountHolderName) {}
-    public record Risk(String evaluationStatus, String riskLevel, BigDecimal riskScore, List<String> reasons,
-                       String model) {}
     public record Otp(String sentTo, Instant expiresAt, int resendAfterSeconds) {}
 
     public TransactionView withOtp(Otp otp) {
         return new TransactionView(transactionId, type, direction, status, amount, fee, totalAmount, description,
-                sender, receiver, bankAccount, risk, stepUpRequired, stepUpMethod, failureCode, failureReason,
+                sender, receiver, bankAccount, stepUpRequired, stepUpMethod, failureCode, failureReason,
                 bankReference, createdAt, completedAt, otp);
     }
 }
