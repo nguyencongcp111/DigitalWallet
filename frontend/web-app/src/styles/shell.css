@@ -1,0 +1,74 @@
+/* From 1240 px a rail with text, from 720 px a rail of icons, below that a bar at the bottom. */
+.shell { display: grid; grid-template-columns: 72px minmax(0, 1fr); min-height: 100dvh; }
+.rail { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 18px 12px; overflow-y: auto; background: var(--rail); color: var(--rail-text); scrollbar-width: none; }
+.rail :focus-visible { outline-color: var(--rail-text); outline-offset: -2px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand strong, .brand span { display: block; }
+.brand strong { font-size: 15px; line-height: 22px; }
+.brand span { font-size: 13px; line-height: 18px; color: var(--rail-muted); }
+.rail .brand { justify-content: center; min-height: 44px; margin-bottom: 14px; }
+.rail nav { display: grid; gap: 4px; }
+.rail-item {
+  display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: none; transition: background-color 120ms ease;
+}
+.rail-item .icon { color: var(--rail-muted); }
+.rail-item[aria-current] { background: var(--rail-active); font-weight: 600; }
+.rail-item[aria-current] .icon { color: inherit; }
+.rail > .rail-item { flex: none; margin-top: auto; }
+.rail-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .rail-item:hover { background: var(--rail-active); }
+}
+@media (min-width: 1240px) {
+  .shell { grid-template-columns: 232px minmax(0, 1fr); }
+  .rail .brand { justify-content: flex-start; padding: 0 14px; }
+  .rail-item { justify-content: flex-start; }
+  .rail-text { position: static; width: auto; height: auto; clip-path: none; }
+}
+
+.page { display: flex; flex-direction: column; min-width: 0; padding: 24px 32px 32px; }
+.page > * { width: 100%; max-width: 1200px; }
+.page > .alert { margin-bottom: 16px; }
+.page-head { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 20px; }
+.page-head h1 { flex: 1; min-width: 0; }
+.page-head .back { display: none; margin-left: -12px; }
+
+.tabs { display: none; }
+
+.bell { position: relative; }
+.bell-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border: 2px solid var(--ground); border-radius: 50%; background: var(--bad-fill); box-sizing: content-box; margin: -2px; }
+.bell-panel {
+  position: absolute; z-index: 30; top: 48px; right: 0; width: 360px; max-height: min(480px, calc(100dvh - 96px)); overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--float);
+}
+.bell-panel header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.bell-panel header .link { margin-right: -8px; }
+.bell-panel > p { padding: 20px 16px; color: var(--muted); }
+.bell-panel li + li { border-top: 1px solid var(--border); }
+.bell-panel li button { display: grid; gap: 2px; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; }
+.bell-panel li button:focus-visible { outline-offset: -2px; }
+.bell-panel li strong { display: flex; align-items: center; gap: 8px; }
+.bell-panel li i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.bell-panel li span { overflow-wrap: anywhere; }
+
+@media (min-width: 720px) and (max-width: 1023.98px) {
+  .page { padding: 20px 24px 24px; }
+}
+@media (max-width: 719.98px) {
+  .shell { display: block; }
+  .rail { display: none; }
+  .page { min-height: 100dvh; padding: 8px 16px 16px; }
+  .shell:has(.tabs) .page { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .page-head { margin-bottom: 10px; }
+  .page-head .back { display: grid; }
+  .page-head:has(.back) .bell { display: none; }
+  .bell { margin-right: -12px; }
+  .bell-panel { position: fixed; top: 60px; right: 16px; left: 16px; width: auto; }
+  .tabs {
+    position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 4px 8px env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--surface);
+  }
+  .tabs a { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 56px; border-radius: 10px; color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 500; transition: color 120ms ease; }
+  .tabs [aria-current] { color: var(--primary); }
+}

@@ -1,62 +1,113 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Alert, Spinner, StatusBadge } from '../components/ui';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
+import { TransactionDetail } from '../components/TransactionDetail';
+import type { Running } from '../components/TxAuthFlow';
+import { TxRow } from '../components/TxRow';
+import { LoadError, PageHead, Spinner } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
+import { useMedia } from '../hooks/useMedia';
 import { api } from '../services/api';
-import { dateTime, money } from '../utils/format';
+import type { Transaction } from '../types';
+import { money } from '../utils/format';
+import { groupByMonth, mergePages } from '../utils/tx';
 
-/** UC04 — transaction history. */
+const FILTERS = [['', 'Tất cả'], ['TRANSFER', 'Chuyển và nhận'], ['DEPOSIT', 'Nạp tiền']] as const;
+type Filter = (typeof FILTERS)[number][0];
+const SIZE = 20;
+
+/** UC04 and UC05. From 1024 px the list and one transaction side by side; below that one or the other. */
 export function HistoryPage() {
-  const [page, setPage] = useState(0);
-  const [type, setType] = useState('');
-  const { data, error, loading } = useAsync(() => api.transactions(page, 15, type || undefined), [page, type]);
-
+  const { id } = useParams();
+  const wide = useMedia('(min-width: 1024px)');
+  const running = useLocation().state as Running | null;
+  const alone = !!id && (!!running?.flow || !wide);
+  const listNeeded = useRef(false);
+  if (!alone) listNeeded.current = true;
   return (
-    <div className="stack">
-      <div className="page-head">
-        <h1>Lịch sử giao dịch</h1>
-        <select value={type} onChange={(e) => { setType(e.target.value); setPage(0); }} aria-label="Lọc loại giao dịch">
-          <option value="">Tất cả</option>
-          <option value="TRANSFER">Chuyển tiền</option>
-          <option value="DEPOSIT">Nạp tiền</option>
-        </select>
-      </div>
-      <div className="card">
-        {loading ? <Spinner /> : error ? <Alert>{error}</Alert> : !data || data.items.length === 0 ? (
-          <p className="muted">Chưa có giao dịch nào.</p>
-        ) : (
-          <>
-            <table className="table">
-              <thead>
-                <tr><th>Thời gian</th><th>Giao dịch</th><th>Nội dung</th><th>Trạng thái</th><th className="num">Số tiền</th></tr>
-              </thead>
-              <tbody>
-                {data.items.map((t) => (
-                  <tr key={t.transactionId}>
-                    <td data-label="Thời gian">{dateTime(t.createdAt)}</td>
-                    <td data-label="Giao dịch">
-                      <Link to={`/history/${t.transactionId}`}>
-                        {t.type === 'DEPOSIT' ? `Nạp từ ${t.bankAccount?.bankCode ?? 'ngân hàng'} ${t.bankAccount?.maskedAccountNumber ?? ''}` :
-                          t.direction === 'OUT' ? `Chuyển tới ${t.receiver?.name}` : `Nhận từ ${t.sender?.name}`}
-                      </Link>
-                    </td>
-                    <td data-label="Nội dung" className="muted">{t.description ?? '—'}</td>
-                    <td data-label="Trạng thái"><StatusBadge status={t.status} /></td>
-                    <td data-label="Số tiền" className={`num ${t.direction === 'IN' ? 'amount-in' : 'amount-out'}`}>
-                      {t.direction === 'IN' ? '+' : '−'}{money(t.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="pager">
-              <button className="btn btn-ghost btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>‹ Trước</button>
-              <span className="muted">Trang {data.page + 1} / {Math.max(1, data.totalPages)} · {data.totalItems} giao dịch</span>
-              <button className="btn btn-ghost btn-sm" disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>Sau ›</button>
-            </div>
-          </>
+    <>
+      {id && alone && <TransactionDetail key={id} id={id} running={running?.flow ? running : undefined} />}
+      {listNeeded.current && <History id={id} wide={wide} away={alone} />}
+    </>
+  );
+}
+
+/** Stays mounted behind a detail page on a phone, so going back finds the same rows at the same place. */
+function History({ id, wide, away }: { id?: string; wide: boolean; away: boolean }) {
+  const [filter, setFilter] = useState<Filter>('');
+  const [items, setItems] = useState<Transaction[] | null>(null);
+  const [next, setNext] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const totals = useAsync(() => api.summary(24));
+  const request = useRef(0);
+  const scroll = useRef(0);
+
+  const load = useCallback(async (type: Filter, page: number) => {
+    const asked = ++request.current;
+    setBusy(true); setError(null);
+    try {
+      const r = await api.transactions(page, SIZE, type || undefined);
+      if (asked !== request.current) return;
+      setItems((shown) => (page === 0 || !shown ? r.items : mergePages(shown, r.items)));
+      setNext(page + 1 < r.totalPages ? page + 1 : null);
+    } catch (e) {
+      if (asked === request.current) setError(e instanceof Error ? e.message : 'Đã có lỗi xảy ra');
+    } finally {
+      if (asked === request.current) setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void load(filter, 0); }, [load, filter]);
+
+  useLayoutEffect(() => {
+    if (away) { window.scrollTo(0, 0); return; }
+    window.scrollTo(0, scroll.current);
+    const keep = () => { scroll.current = window.scrollY; };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, [away]);
+
+  const reloadTotals = totals.reload;
+  const changed = useCallback((t: Transaction) => setItems((shown) => {
+    const old = shown?.find((x) => x.transactionId === t.transactionId);
+    if (!shown || !old || old.status === t.status) return shown;
+    if (t.status === 'COMPLETED') void reloadTotals();
+    return shown.map((x) => (x === old ? t : x));
+  }), [reloadTotals]);
+
+  if (away) return null;
+  const shownId = id ?? (wide ? items?.[0]?.transactionId : undefined);
+  const sums = new Map(totals.data?.map((m) => [m.month, m]));
+  return (
+    <>
+      <PageHead title="Lịch sử" />
+      <div className="history">
+        <div className="history-list">
+          <div className="filters" role="group" aria-label="Lọc giao dịch">
+            {FILTERS.map(([v, text]) => <button type="button" key={v} aria-pressed={filter === v} onClick={() => setFilter(v)}>{text}</button>)}
+          </div>
+          <section className="panel recent" aria-busy={busy}>
+            {items && items.length === 0 && <p className="empty">{filter ? 'Chưa có giao dịch loại này.' : 'Chưa có giao dịch nào.'}</p>}
+            {items && groupByMonth(items).map((g) => {
+              const sum = filter === '' ? sums.get(g.month) : undefined;
+              return (
+                <section key={g.month}>
+                  <header className="month">
+                    <h2>Tháng {Number(g.month.slice(5))}, {g.month.slice(0, 4)}</h2>
+                    {sum && <p><span>Thu {money(sum.in)}</span> <span>Chi {money(sum.out)}</span></p>}
+                  </header>
+                  <ul>{g.items.map((t) => <li key={t.transactionId}><TxRow tx={t} current={wide && t.transactionId === shownId} /></li>)}</ul>
+                </section>
+              );
+            })}
+            {!items && !error && <Spinner />}
+            {error ? <LoadError onRetry={() => void load(filter, items ? next ?? 0 : 0)}>Không tải được lịch sử. {error}.</LoadError>
+              : next !== null && <button type="button" className="more" disabled={busy} onClick={() => void load(filter, next)}>{busy ? 'Đang tải…' : 'Xem thêm'}</button>}
+          </section>
+        </div>
+        {wide && shownId && (
+          <TransactionDetail key={shownId} id={shownId} beside initial={items?.find((t) => t.transactionId === shownId)} onChange={changed} />
         )}
       </div>
-    </div>
+    </>
   );
 }

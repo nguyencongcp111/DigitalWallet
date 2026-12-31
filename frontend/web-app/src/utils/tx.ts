@@ -13,6 +13,8 @@ const local = (time: string | number) => {
   return { day: `${p.year}-${p.month}-${p.day}`, date: `${p.day}/${p.month}`, year: p.year, clock: `${p.hour}:${p.minute}` };
 };
 
+export const clock = (iso: string) => local(iso).clock;
+
 /** Vietnamese month, the same one Payment uses for its totals. */
 export const monthKey = (iso: string) => local(iso).day.slice(0, 7);
 
@@ -47,6 +49,12 @@ export const personName = (name?: string) => {
   return name.toLocaleLowerCase('vi').replace(/(^|[\s-])(\p{L})/gu, (_, gap: string, c: string) => gap + c.toLocaleUpperCase('vi'));
 };
 
+/** Vietnamese given names come last. */
+export const initial = (name: string) => (name.trim().split(/\s+/).pop() ?? '').charAt(0).toLocaleUpperCase('vi');
+
+/** "9704 118 265" is easier to compare than ten digits in a row. */
+export const walletLabel = (number = '') => number.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
+export const accountLabel = (masked = '') => masked.replace(/^\*+/, '•••• ');
 export const bankLabel = (name?: string) => (name ?? 'ngân hàng').replace(/\s*\(mô phỏng\)$/, '');
 
 export const counterparty = (t: Transaction) =>
@@ -70,6 +78,11 @@ export const isMoving = (t: Transaction) => t.status === 'PROCESSING' || t.statu
 /** Never while the money may still be on its way: PROCESSING and NEEDS_REVIEW must not be sent a second time. */
 const SETTLED: TxStatus[] = ['COMPLETED', 'FAILED', 'EXPIRED', 'CANCELLED'];
 export const canRepeat = (t: Transaction) => t.type === 'TRANSFER' && t.direction === 'OUT' && SETTLED.includes(t.status);
+
+/** Navigation state of "Chuyển lại"; the wallet number is looked up again before anything is shown. */
+export type Repeat = { walletNumber: string; amount: number; description?: string };
+export const repeatOf = (t: Transaction): { repeat: Repeat } =>
+  ({ repeat: { walletNumber: t.receiver?.walletNumber ?? '', amount: t.amount, description: t.description } });
 
 export type Stage = { text: string; state: 'done' | 'now' };
 
@@ -108,3 +121,6 @@ export const needFirst = (kind: Kind, banks?: number, balance?: number): 'BANK' 
 /** Longer amounts use smaller type, so they never wrap or get cut (widths measured at 1024 px). */
 export const amountSize = (text: string): 'full' | 'm' | 'l' | 'xl' =>
   text.length <= 12 ? 'full' : text.length === 13 ? 'm' : text.length <= 15 ? 'l' : 'xl';
+
+export const TRANSFER_STEPS = ['Người nhận', 'Số tiền', 'Xác nhận', 'Xác thực', 'Kết quả'];
+export const DEPOSIT_STEPS = ['Số tiền', 'Xác nhận', 'Xác thực', 'Kết quả'];

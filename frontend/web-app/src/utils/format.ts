@@ -1,24 +1,25 @@
 import type { TxStatus } from '../types';
 
+const ZONE = 'Asia/Ho_Chi_Minh';
 const vnd = new Intl.NumberFormat('vi-VN');
 
 export const money = (v: number | undefined | null) => `${vnd.format(Number(v ?? 0))} ₫`;
 
 export const dateTime = (iso?: string) =>
-  iso ? new Date(iso).toLocaleString('vi-VN', { hour12: false }) : '—';
+  iso ? `${new Date(iso).toLocaleTimeString('vi-VN', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' })}, ${date(iso)}` : '—';
 
-export const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '—');
+export const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('vi-VN', { timeZone: ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
 
 export const STATUS_LABEL: Record<TxStatus, string> = {
   PENDING_OTP: 'Chờ OTP',
-  OTP_VERIFIED: 'Đang đánh giá rủi ro',
-  PENDING_STEP_UP: 'Chờ xác thực bổ sung',
+  OTP_VERIFIED: 'Đang xử lý',
+  PENDING_STEP_UP: 'Chờ mật khẩu',
   PROCESSING: 'Đang xử lý',
   COMPLETED: 'Thành công',
   FAILED: 'Thất bại',
-  CANCELLED: 'Đã hủy',
+  CANCELLED: 'Đã huỷ',
   EXPIRED: 'Hết hạn',
-  NEEDS_REVIEW: 'Đang xử lý (chờ kiểm tra)',
+  NEEDS_REVIEW: 'Đang kiểm tra',
 };
 
 export const statusTone = (s: TxStatus) =>

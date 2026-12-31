@@ -66,6 +66,13 @@ export interface Transaction {
   otp?: { sentTo: string; expiresAt: string; resendAfterSeconds: number };
 }
 
+/** Totals of one Vietnamese month (UC04), completed transactions only. */
+export interface MonthTotal {
+  month: string;
+  in: number;
+  out: number;
+}
+
 export interface Page<T> {
   items: T[];
   page: number;

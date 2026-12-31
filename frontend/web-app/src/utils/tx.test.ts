@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Transaction } from '../types';
 import {
-  amountError, amountSize, canRepeat, counterparty, groupByMonth, mergePages, monthKey, needFirst, personName, recentRecipients, stages,
-  waitsForYou, when,
+  accountLabel, amountError, amountSize, canRepeat, clock, counterparty, groupByMonth, initial, mergePages, monthKey, needFirst, personName, recentRecipients,
+  repeatOf, stages,
+  waitsForYou, walletLabel, when,
 } from './tx.ts';
 
 let n = 0;
@@ -95,6 +96,8 @@ test('names stored in capitals are readable in lists', () => {
   assert.equal(personName('NGUYỄN THỊ ÁNH ĐÀO'), 'Nguyễn Thị Ánh Đào');
   assert.equal(personName('Mary McDonald'), 'Mary McDonald');
   assert.equal(personName(undefined), 'Không rõ tên');
+  assert.equal(walletLabel('9704118265'), '9704 118 265');
+  assert.equal(accountLabel('********1001'), '•••• 1001');
   assert.equal(counterparty(tx()), 'Trần Thị Bình');
   assert.equal(counterparty(tx({ direction: 'IN' })), 'Lê Đức Minh');
   assert.equal(counterparty(deposit()), 'Nạp từ Techcombank');
@@ -113,4 +116,14 @@ test('times are short and Vietnamese', () => {
   assert.equal(when('2026-12-30T12:42:00Z', now), 'Hôm qua, 19:42');
   assert.equal(when('2026-12-29T05:08:00Z', now), '29/12, 12:08');
   assert.equal(when('2025-12-29T05:08:00Z', now), '29/12/2025, 12:08');
+});
+
+test('the clock is Vietnamese, and a person is drawn by the given name', () => {
+  assert.equal(clock('2026-12-31T17:05:00Z'), '00:05');
+  assert.equal(initial(' Lê Đức  Ánh '), 'Á');
+  assert.equal(initial(''), '');
+});
+
+test('sending again carries recipient, amount and message, nothing else', () => {
+  assert.deepEqual(repeatOf(tx({ amount: 250000, description: 'Tiền điện' })), { repeat: { walletNumber: '2222222222', amount: 250000, description: 'Tiền điện' } });
 });

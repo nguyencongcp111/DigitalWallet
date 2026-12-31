@@ -1,5 +1,5 @@
 import type {
-  Account, Bank, LinkedBankAccount, NotificationList, OtpIssued, OtpStatus, Page, ProfileUpdate, Recipient, TokenResponse,
+  Account, Bank, LinkedBankAccount, MonthTotal, NotificationList, OtpIssued, OtpStatus, Page, ProfileUpdate, Recipient, TokenResponse,
   Transaction, Wallet,
 } from '../types';
 
@@ -93,6 +93,8 @@ export const api = {
   cancel: (id: string) => request<Transaction>('POST', `/transactions/${id}/cancel`),
   transactions: (page = 0, size = 20, type?: string) =>
     request<Page<Transaction>>('GET', `/transactions?page=${page}&size=${size}${type ? `&type=${type}` : ''}`),
+  /** Newest month first, always `months` entries. */
+  summary: (months: number) => request<MonthTotal[]>('GET', `/transactions/summary?months=${months}`),
   transaction: (id: string) => request<Transaction>('GET', `/transactions/${id}`),
 
   banks: () => request<Bank[]>('GET', '/banks'),
