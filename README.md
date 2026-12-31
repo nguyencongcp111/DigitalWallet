@@ -70,6 +70,8 @@ cd fraud-detection-service; pip install -r requirements-dev.txt; python -m pytes
 
 Chạy frontend ở chế độ dev (proxy `/api` → `localhost:8080`): `cd frontend/web-app; npm install; npm run dev` → http://localhost:5173 (trang quản trị: `frontend/admin-app` → http://localhost:5174)
 
+Test quy tắc giao diện của ví: `cd frontend/web-app; npm test` (bộ chạy test có sẵn của Node, từ bản 22.18, không cần thêm thư viện)
+
 ### Dữ liệu thử với ngân hàng mô phỏng
 
 Số tài khoản (6–20 chữ số) quyết định phản hồi của BPS:
@@ -110,6 +112,8 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | Step-up (BH-07) | Giao dịch HIGH: nhập lại mật khẩu (`method: PASSWORD`), Auth kiểm tra BCrypt có chống dò — thay phương án mô phỏng khuôn mặt |
 | Phiên đăng nhập (BH-11) | JWT có `jti` + `tv`; logout / đổi mật khẩu / đổi email thu hồi token qua Redis, gateway kiểm tra mỗi request |
 | Email (BH-19) | Phải xác minh email trước khi chuyển / nạp tiền; OTP giao dịch chỉ gửi tới email đã xác minh |
+| Giao diện ví (12/2026) | Mỗi giao dịch có địa chỉ `/history/:id`: OTP, mật khẩu và kết quả đều ở đó, tải lại hay mở tab khác vẫn đúng bước. Ví mới bấm Chuyển / Nạp được dẫn tới liên kết ngân hàng. "Chuyển lại" điền sẵn; không có khi giao dịch đang xử lý hoặc chờ kiểm tra |
+| Rủi ro phía người dùng | Ví chỉ thấy "cần xác thực thêm"; điểm, mức và lý do nằm trong `risk_evaluations` và trang quản trị |
 | Dịch vụ nội bộ (BH-17) | FDS / BPS yêu cầu `X-Service-Token` (`FDS_TOKEN`, `BPS_TOKEN` trong `infrastructure/.env`) |
 | Tài khoản quản trị | `accounts.role` = `USER`/`ADMIN`, claim `role` trong JWT. Gateway chặn `/api/admin/**` với người không phải ADMIN (theo đường dẫn đã giải mã) và gắn `X-Account-Role`; Payment và Wallet kiểm tra lại. Quản trị viên không có ví, ví web từ chối tài khoản này và ngược lại |
 | Gán nhãn | Nhãn đầu tiên được gán khi **chưa thấy** điểm, mức, lý do của máy (API không gửi các trường đó); nhãn sửa sau được lưu thêm, không thay thế. So sánh chỉ dùng nhãn đầu tiên, bỏ `UNSURE`. Hàng chờ: mọi giao dịch có một bên báo HIGH, cộng khoảng 10% số còn lại làm mẫu đối chứng |
@@ -146,7 +150,8 @@ Các mục tài liệu để "chưa chốt" được quyết định như sau tr
 | POST | `/api/deposits` (header `Idempotency-Key`) | UC07 |
 | POST | `/api/transactions/{id}/otp/verify` · `/otp/resend` (header `Idempotency-Key`, mỗi lần bấm một key) | UC02 |
 | POST | `/api/transactions/{id}/step-up` · `/cancel` | Xác thực bổ sung / huỷ |
-| GET | `/api/transactions?page=&size=&type=` · `/api/transactions/{id}` | UC04 / UC05 |
+| GET | `/api/transactions?page=&size=&type=` · `/api/transactions/{id}` | UC04 / UC05; không trả điểm, mức hay lý do rủi ro |
+| GET | `/api/transactions/summary?months=6` | Tổng thu và chi từng tháng (giờ Việt Nam), mới nhất trước |
 | GET | `/api/banks` · `/api/bank-accounts` | UC08 |
 | POST/DELETE | `/api/bank-accounts` · `/api/bank-accounts/{id}` · POST `/{id}/default` | UC09 |
 
