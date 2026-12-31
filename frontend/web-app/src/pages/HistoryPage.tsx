@@ -22,17 +22,20 @@ export function HistoryPage() {
   const running = useLocation().state as Running | null;
   const alone = !!id && (!!running?.flow || !wide);
   const listNeeded = useRef(false);
+  const [latest, setLatest] = useState<Transaction>();   // what the detail knows, for the row in the list
   if (!alone) listNeeded.current = true;
   return (
     <>
-      {id && alone && <TransactionDetail key={id} id={id} running={running?.flow ? running : undefined} />}
-      {listNeeded.current && <History id={id} wide={wide} away={alone} />}
+      {id && alone && <TransactionDetail key={id} id={id} running={running?.flow ? running : undefined} onChange={setLatest} />}
+      {listNeeded.current && <History id={id} wide={wide} away={alone} latest={latest} onDetail={setLatest} />}
     </>
   );
 }
 
 /** Stays mounted behind a detail page on a phone, so going back finds the same rows at the same place. */
-function History({ id, wide, away }: { id?: string; wide: boolean; away: boolean }) {
+function History({ id, wide, away, latest, onDetail }: {
+  id?: string; wide: boolean; away: boolean; latest?: Transaction; onDetail: (t: Transaction) => void;
+}) {
   const [filter, setFilter] = useState<Filter>('');
   const [items, setItems] = useState<Transaction[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
@@ -51,7 +54,9 @@ function History({ id, wide, away }: { id?: string; wide: boolean; away: boolean
       setItems((shown) => (page === 0 || !shown ? r.items : mergePages(shown, r.items)));
       setNext(page + 1 < r.totalPages ? page + 1 : null);
     } catch (e) {
-      if (asked === request.current) setError(e instanceof Error ? e.message : 'Đã có lỗi xảy ra');
+      if (asked !== request.current) return;
+      setError(e instanceof Error ? e.message : 'Đã có lỗi xảy ra');
+      if (page === 0) { setItems(null); setNext(null); }   // rows of the previous filter must not stay under this one
     } finally {
       if (asked === request.current) setBusy(false);
     }
@@ -67,12 +72,12 @@ function History({ id, wide, away }: { id?: string; wide: boolean; away: boolean
   }, [away]);
 
   const reloadTotals = totals.reload;
-  const changed = useCallback((t: Transaction) => setItems((shown) => {
-    const old = shown?.find((x) => x.transactionId === t.transactionId);
-    if (!shown || !old || old.status === t.status) return shown;
-    if (t.status === 'COMPLETED') void reloadTotals();
-    return shown.map((x) => (x === old ? t : x));
-  }), [reloadTotals]);
+  useEffect(() => {
+    const old = items?.find((x) => x.transactionId === latest?.transactionId);
+    if (!latest || !old || old.status === latest.status) return;
+    setItems((shown) => shown && shown.map((x) => (x.transactionId === latest.transactionId ? latest : x)));
+    if (latest.status === 'COMPLETED') void reloadTotals();
+  }, [latest]); // eslint-disable-line react-hooks/exhaustive-deps -- a list loaded later is newer than `latest`
 
   if (away) return null;
   const shownId = id ?? (wide ? items?.[0]?.transactionId : undefined);
@@ -105,7 +110,7 @@ function History({ id, wide, away }: { id?: string; wide: boolean; away: boolean
           </section>
         </div>
         {wide && shownId && (
-          <TransactionDetail key={shownId} id={shownId} beside initial={items?.find((t) => t.transactionId === shownId)} onChange={changed} />
+          <TransactionDetail key={shownId} id={shownId} beside initial={items?.find((t) => t.transactionId === shownId)} onChange={onDetail} />
         )}
       </div>
     </>

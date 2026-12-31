@@ -55,7 +55,7 @@ export function Result({ tx, flow, justDone, takeFocus }: { tx: Transaction; flo
           {tx.bankReference && <Row label="Mã ngân hàng"><Copy value={tx.bankReference} label="mã ngân hàng" /></Row>}
         </dl>
       </section>
-      <Actions tx={tx} flow={flow} />
+      <Actions tx={tx} flow={flow || justDone} />
     </>
   );
 }

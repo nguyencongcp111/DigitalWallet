@@ -7,16 +7,19 @@ import { isMoving, waitsForYou } from '../utils/tx';
 export function useTransaction(id: string, initial?: Transaction) {
   const [tx, setTx] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const version = useRef(0);
+  const asked = useRef(0);
+  const applied = useRef(0);
 
-  const put = useCallback((t: Transaction) => { version.current++; setTx(t); setError(null); }, []);
+  const put = useCallback((t: Transaction) => { applied.current = ++asked.current; setTx(t); setError(null); }, []);
   const reload = useCallback(async () => {
-    const asked = ++version.current;
+    // An answer older than the one shown is dropped; one merely overtaken by the next question still counts,
+    // or a network slower than the interval would never show anything new.
+    const mine = ++asked.current;
     try {
       const t = await api.transaction(id);
-      if (asked === version.current) { setTx(t); setError(null); }   // an older answer never undoes a newer state
+      if (mine > applied.current) { applied.current = mine; setTx(t); setError(null); }
     } catch (e) {
-      if (asked === version.current) setError(e instanceof Error ? e.message : 'Đã có lỗi xảy ra');
+      if (mine > applied.current) setError(e instanceof Error ? e.message : 'Đã có lỗi xảy ra');
     }
   }, [id]);
 
