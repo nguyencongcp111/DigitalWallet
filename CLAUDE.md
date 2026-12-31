@@ -64,6 +64,10 @@ Java 21, Spring Boot 3.4, Maven wrapper; Python 3.12; Node 22 (theo Dockerfile c
   Quản trị viên không sửa được số dư. `transactions.review_since` giữ thời điểm kẹt đầu tiên, thử lại không đặt lại.
 - Tuổi tài khoản không lấy được từ Auth: vẫn gửi FDS giá trị 0 như cũ (không đổi quyết định, không đổi feature), nhưng
   `risk_evaluations.features` ghi thêm `accountAgeKnown: false`; trang quản trị hiện "Không rõ", CSV để trống.
+- `/api/transactions/**` không trả điểm, mức hay lý do rủi ro cho người dùng ví; test và trang quản trị đọc `risk_evaluations`.
+- Tổng tháng (`/api/transactions/summary`) và ngày tháng trên ví tính theo giờ Việt Nam, chỉ cộng giao dịch `COMPLETED`; ô lỗi phải báo lỗi,
+  không hiện `0 ₫`.
+- Trang ví: quy tắc hiển thị nằm ở `src/utils/tx.ts` (có test). Chuyển động dưới 300 ms và phải có bản `prefers-reduced-motion`.
 - Nạp tiền thiếu `bank_reference` nghĩa là **chưa rõ** đã trừ tiền chưa. Tài khoản đã huỷ liên kết thì hỏi BPS (`GET /payments/{id}`),
   không đánh `FAILED` khi chưa có câu trả lời.
 - So sánh / băm số tiền theo **giá trị**, không theo scale (`2000000` == `2000000.00`) — đã từng có lỗi OTP
@@ -101,7 +105,7 @@ Sau mỗi thay đổi, chạy các bước liên quan và báo kết quả thậ
 | Unit test Java (có JDK 21) | `cd backend/<service> && ./mvnw -B test` |
 | Python | `cd fraud-detection-service && python -m pytest -q` (tương tự `bank-payment-simulator`) |
 | Thực nghiệm FDS (Docker) | `cd fraud-detection-service && docker compose -f experiments/compose.yaml run --rm ml python -m pytest tests experiments/tests -q` |
-| Frontend | `cd frontend/web-app && npx tsc -b` (tương tự `frontend/admin-app`) |
+| Frontend | `cd frontend/web-app && npm test && npx tsc -b` (`frontend/admin-app`: chỉ `npx tsc -b`) |
 | E2E (stack phải đang chạy) | `python3 scripts/development/e2e_test.py --fds-outage`; chỉ phần quản trị: `--admin-only` (vài giây) |
 
 - E2E mất ~100 giây (có một lần chờ 61 giây cooldown gửi lại OTP). Mọi check phải `PASSED`.

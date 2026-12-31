@@ -56,13 +56,6 @@ export interface Transaction {
     maskedAccountNumber: string;
     accountHolderName: string;
   };
-  risk?: {
-    evaluationStatus: 'EVALUATED' | 'NOT_EVALUATED';
-    riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
-    riskScore?: number;
-    reasons: string[];
-    model?: string;
-  };
   stepUpRequired?: boolean;
   stepUpMethod?: string;
   failureCode?: string;
@@ -71,6 +64,13 @@ export interface Transaction {
   createdAt: string;
   completedAt?: string;
   otp?: { sentTo: string; expiresAt: string; resendAfterSeconds: number };
+}
+
+/** Totals of one Vietnamese month (UC04), completed transactions only. */
+export interface MonthTotal {
+  month: string;
+  in: number;
+  out: number;
 }
 
 export interface Page<T> {

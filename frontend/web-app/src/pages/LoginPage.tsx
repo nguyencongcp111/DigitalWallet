@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Brand } from '../components/Shell';
 import { Alert, Field } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
@@ -34,15 +35,15 @@ export function LoginPage() {
   };
 
   return (
-    <div className="auth-page">
-      <form className="card auth-card" onSubmit={submit}>
-        <div className="brand brand-lg"><img src="/favicon.svg" alt="" width={36} height={36} /> Ví điện tử</div>
+    <div className="sign">
+      <Brand />
+      <form className="panel stack" onSubmit={submit}>
         <h1>Đăng nhập</h1>
         <Field label="Email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></Field>
         <Field label="Mật khẩu"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></Field>
         <Alert>{error}</Alert>
-        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-        <p className="muted center">Chưa có tài khoản? <Link to="/register">Đăng ký</Link></p>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+        <p className="muted">Chưa có tài khoản? <Link to="/register">Đăng ký</Link></p>
       </form>
     </div>
   );

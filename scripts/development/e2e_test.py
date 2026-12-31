@@ -400,7 +400,8 @@ def main():
     print("== UC07 Deposit")
     s, tx, key = create_and_confirm(a, "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 2000000})
     check(s == 200 and tx["status"] == "COMPLETED" and tx["bankReference"], "deposit 2,000,000 completed with bank reference")
-    check(tx["risk"]["evaluationStatus"] == "EVALUATED", f"deposit evaluated by FDS ({tx['risk']['riskLevel']})")
+    row = risk_evaluations(tx["transactionId"])[-1]
+    check(row["evaluation_status"] == "EVALUATED", f"deposit evaluated by FDS ({row['risk_level']})")
     s, again = call("POST", "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 2000000},
                     token=a["token"], headers={"Idempotency-Key": key})
     check(again["transactionId"] == tx["transactionId"], "same Idempotency-Key returns the same transaction")
@@ -421,7 +422,8 @@ def main():
     s, tx, _ = create_and_confirm(a, "/api/transfers",
                                   {"receiverWalletNumber": wallet_b, "amount": 150000, "description": "Tra tien an trua"},
                                   wrong_first=True)
-    check(s == 200 and tx["status"] == "COMPLETED", f"transfer 150,000 completed (risk {tx['risk']['riskLevel']})")
+    check(s == 200 and tx["status"] == "COMPLETED", "transfer 150,000 completed")
+    check("risk" not in tx, "the sender does not receive risk details either")
     check(balance(a) == 1850000 and balance(b) == 150000, "balances A=1,850,000 B=150,000")
     t_ab = tx["transactionId"]
     print("== FDS shadow mode: the rules decide, the ML score is only recorded")
@@ -431,8 +433,8 @@ def main():
                               "distinctSendersToReceiver24h", "minutesSinceLastDeposit"} <= set(rows[0]["features"]),
           "one risk evaluation recorded with all model inputs")
     row = rows[0]
-    check(row["model"].startswith("rule-based") and row["risk_level"] == tx["risk"]["riskLevel"]
-          and float(row["risk_score"]) == float(tx["risk"]["riskScore"]), "the decision is the one of the rules")
+    check(row["model"].startswith("rule-based") and row["risk_level"] and row["risk_score"] is not None
+          and row["step_up_required"] == tx["stepUpRequired"], "the decision is the one of the rules")
     check(row["shadow_model"] and row["shadow_score"] is not None,
           f"shadow model recorded ({row['shadow_model']}: {row['shadow_score']})")
     s, r = call("POST", f"/api/transactions/{t_ab}/otp/verify", {"otp": "123456"}, token=a["token"])
@@ -522,14 +524,27 @@ def main():
     check(statuses == ["COMPLETED", "FAILED"], f"exactly one succeeds, the other fails at execution ({statuses})")
     check(balance(a) == bal - amt, "no overdraft: balance re-checked atomically")
 
+    print("== UC04 Monthly totals")
+    s, months = call("GET", "/api/transactions/summary?months=2", token=a["token"])
+    check(s == 200 and len(months) == 2 and months[0]["month"] > months[1]["month"], "two months, newest first")
+    done = [t for t in call("GET", "/api/transactions?size=100", token=a["token"])[1]["items"] if t["status"] == "COMPLETED"]
+    spent = sum(t["totalAmount"] for t in done if t["direction"] == "OUT")
+    received = sum(t["amount"] for t in done if t["direction"] == "IN")
+    # A was registered minutes ago, so both months together hold everything even when this runs at midnight.
+    check(spent > 0 and sum(m["out"] for m in months) == spent, f"money out matches the history ({spent:,.0f})")
+    check(received > 0 and sum(m["in"] for m in months) == received, f"money in matches the history ({received:,.0f})")
+    check(call("GET", "/api/transactions/summary?months=0", token=a["token"])[0] == 400, "months=0 rejected")
+    check(call("GET", "/api/transactions/summary")[0] == 401, "monthly totals need a token")
+
     print("== HIGH risk -> step-up (simulated face)")
     s, tx, _ = create_and_confirm(a, "/api/deposits", {"linkedBankAccountId": lba["linkedBankAccountId"], "amount": 30000000})
     check(tx["status"] == "COMPLETED", "deposit 30,000,000")
     d = register("Phạm Thị Dung")
     wallet_d = call("GET", "/api/wallets/me", token=d["token"])[1]["walletNumber"]
     s, tx, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_d, "amount": 20000000})
-    check(tx["status"] == "PENDING_STEP_UP" and tx["risk"]["riskLevel"] == "HIGH",
-          f"20,000,000 to new recipient from new account -> HIGH ({tx['risk']['reasons']})")
+    row = risk_evaluations(tx["transactionId"])[-1]
+    check(tx["status"] == "PENDING_STEP_UP" and row["risk_level"] == "HIGH",
+          f"20,000,000 to new recipient from new account -> HIGH ({row['reasons']})")
     before = balance(a)
     s, r = call("POST", f"/api/transactions/{tx['transactionId']}/step-up",
                 {"method": "SIMULATED_FACE", "confirmed": True}, token=a["token"])
@@ -550,13 +565,12 @@ def main():
         try:
             # B has little history, so no fallback rule fires for a small amount.
             s, tx, _ = create_and_confirm(b, "/api/transfers", {"receiverWalletNumber": wallet_a, "amount": 10000})
-            check(tx["status"] == "COMPLETED" and tx["risk"]["evaluationStatus"] == "NOT_EVALUATED",
-                  "small transfer proceeds as NOT_EVALUATED")
+            check(tx["status"] == "COMPLETED", "small transfer proceeds while FDS is down")
             rows = risk_evaluations(tx["transactionId"])
             check(len(rows) == 1 and rows[0]["evaluation_status"] == "NOT_EVALUATED" and rows[0]["shadow_model"] is None,
                   "the outage is recorded as NOT_EVALUATED, without a shadow score")
             s, tx, _ = create_and_confirm(a, "/api/transfers", {"receiverWalletNumber": wallet_b, "amount": 10000000})
-            check(tx["status"] == "PENDING_STEP_UP" and "FALLBACK_LARGE_AMOUNT" in tx["risk"]["reasons"],
+            check(tx["status"] == "PENDING_STEP_UP" and "FALLBACK_LARGE_AMOUNT" in risk_evaluations(tx["transactionId"])[-1]["reasons"],
                   "large transfer requires step-up by fallback rule")
             call("POST", f"/api/transactions/{tx['transactionId']}/cancel", token=a["token"])
         finally:

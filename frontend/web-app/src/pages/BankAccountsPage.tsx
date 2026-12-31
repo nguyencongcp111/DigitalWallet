@@ -1,87 +1,109 @@
-import { useState } from 'react';
-import { Alert, Field, Spinner } from '../components/ui';
+import { useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Choice } from '../components/BankChoice';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Icon } from '../components/Icon';
+import { Alert, Field, LoadError, PageHead, Spinner } from '../components/ui';
 import { useAsync } from '../hooks/useAsync';
 import { api } from '../services/api';
+import type { LinkedBankAccount } from '../types';
 import { date } from '../utils/format';
+import { accountLabel, bankLabel } from '../utils/tx';
 
-/** UC08 (list) + UC09 (link a bank account, confirmed by BPS). */
+/** UC08 (list) + UC09 (link a bank account, confirmed by BPS). `next` is the page that sent the person here for a bank. */
 export function BankAccountsPage() {
+  const navigate = useNavigate();
+  const next = (useLocation().state as { next?: string } | null)?.next;
   const list = useAsync(() => api.bankAccounts());
   const banks = useAsync(() => api.banks());
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(!!next);
   const [bankCode, setBankCode] = useState('VCB');
   const [number, setNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState<LinkedBankAccount | null>(null);
 
-  const link = async (e: React.FormEvent) => {
+  const open = (yes: boolean) => { setAdding(yes); setError(null); setSuccess(null); };
+
+  const link = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null); setSuccess(null);
     try {
       const r = await api.linkBankAccount(bankCode, number);
-      setSuccess(`Liên kết thành công ${r.bankName} · ${r.maskedAccountNumber} (${r.accountHolderName})`);
-      setNumber(''); setAdding(false); void list.reload();
+      if (next) { navigate(next, { replace: true }); return; }
+      await list.reload();
+      setSuccess(`Đã liên kết ${bankLabel(r.bankName)} ${accountLabel(r.maskedAccountNumber)}.`);
+      setNumber(''); setAdding(false);
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
-  const act = async (fn: () => Promise<unknown>) => {
-    setError(null); setSuccess(null);
-    try { await fn(); void list.reload(); } catch (err) { setError((err as Error).message); }
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true); setError(null); setSuccess(null);
+    try { await fn(); await list.reload(); setSuccess(done); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
   return (
-    <div className="stack narrow">
-      <div className="page-head">
-        <h1>Tài khoản ngân hàng liên kết</h1>
-        {!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Thêm tài khoản</button>}
-      </div>
-      <Alert tone="success">{success}</Alert>
-      <Alert>{!adding ? error : null}</Alert>
+    <>
+      <PageHead title="Ngân hàng" />
+      <div className="banks">
+        <Alert tone="ok">{success}</Alert>
+        {!adding && <Alert>{error}</Alert>}
 
-      {adding && (
-        <form className="card" onSubmit={link}>
-          <h2>Thêm tài khoản liên kết</h2>
-          <Field label="Ngân hàng">
-            <select value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
-              {banks.data?.map((b) => <option key={b.bankCode} value={b.bankCode}>{b.bankName}</option>)}
-            </select>
-          </Field>
-          <Field label="Số tài khoản" hint="Ngân hàng mô phỏng: số kết thúc 404 = không tồn tại, 999 = từ chối liên kết, 000 = số dư thấp">
-            <input value={number} onChange={(e) => setNumber(e.target.value.replace(/\D/g, ''))} maxLength={20} inputMode="numeric" required autoFocus />
-          </Field>
-          <p className="muted">Ngân hàng sẽ xác nhận chủ tài khoản trùng với họ tên chủ ví.</p>
-          <Alert>{error}</Alert>
-          <div className="actions">
-            <button className="btn btn-primary" disabled={busy || number.length < 6}>{busy ? 'Đang chờ ngân hàng xác nhận…' : 'Liên kết'}</button>
-            <button type="button" className="btn btn-ghost" onClick={() => { setAdding(false); setError(null); }}>Hủy</button>
-          </div>
-        </form>
-      )}
+        {adding && (
+          <form className="panel stack" onSubmit={link}>
+            <h2>Liên kết ngân hàng</h2>
+            {banks.error ? <LoadError onRetry={banks.reload}>Không tải được danh sách ngân hàng. {banks.error}.</LoadError> : (
+              <fieldset className="choices">
+                <legend className="field-label">Ngân hàng</legend>
+                {banks.data?.map((b) => <Choice key={b.bankCode} name="new-bank" checked={bankCode === b.bankCode} onChange={() => setBankCode(b.bankCode)} title={bankLabel(b.bankName)} />)}
+              </fieldset>
+            )}
+            <Field label="Số tài khoản" hint="Ngân hàng xác nhận tên chủ tài khoản trùng với họ tên của bạn." error={error}>
+              <input value={number} onChange={(e) => setNumber(e.target.value.replace(/\D/g, ''))} maxLength={20} inputMode="numeric" autoComplete="off" required autoFocus aria-invalid={!!error} />
+            </Field>
+            <details>
+              <summary>Số để thử</summary>
+              <p className="muted">Ngân hàng ở đây là mô phỏng. Số kết thúc bằng 404: tài khoản không tồn tại; 999: ngân hàng từ chối; 000: số dư thấp.</p>
+            </details>
+            <div className="actions">
+              <button type="button" className="btn btn-secondary" onClick={() => open(false)}>Đóng</button>
+              <button className="btn btn-primary" disabled={busy || number.length < 6}>{busy ? 'Đang chờ ngân hàng…' : 'Liên kết'}</button>
+            </div>
+          </form>
+        )}
 
-      <div className="card">
-        {list.loading ? <Spinner /> : list.error ? <Alert>{list.error}</Alert> : list.data?.length === 0 ? (
-          <p className="muted">Chưa có tài khoản ngân hàng nào được liên kết.</p>
-        ) : (
-          <ul className="bank-list">
-            {list.data?.map((b) => (
-              <li key={b.linkedBankAccountId} className="bank-item">
-                <span className="bank-logo">{b.bankCode}</span>
-                <span className="bank-main">
-                  <strong>{b.bankName}</strong>
-                  <span className="muted">{b.maskedAccountNumber} · {b.accountHolderName} · liên kết {date(b.linkedAt)}</span>
-                </span>
-                {b.isDefault ? <span className="badge badge-ok">Mặc định</span> : (
-                  <button className="btn btn-link btn-sm" onClick={() => act(() => api.makeDefault(b.linkedBankAccountId))}>Đặt mặc định</button>
-                )}
-                <button className="btn btn-link btn-sm danger" onClick={() => {
-                  if (confirm(`Hủy liên kết ${b.bankName} ${b.maskedAccountNumber}?`)) void act(() => api.unlinkBankAccount(b.linkedBankAccountId));
-                }}>Hủy liên kết</button>
+        {!list.data ? (list.error ? <div className="panel"><LoadError onRetry={list.reload}>Không tải được ngân hàng liên kết. {list.error}.</LoadError></div> : <Spinner />) : (
+          <ul className="stack">
+            {list.data.map((b) => (
+              <li key={b.linkedBankAccountId} className="panel bank">
+                <span className="disc disc-square"><Icon name="bank" size={22} /></span>
+                <div>
+                  <h2>{bankLabel(b.bankName)}{b.isDefault && <span className="badge">Mặc định</span>}</h2>
+                  <p>{accountLabel(b.maskedAccountNumber)} · {b.accountHolderName}</p>
+                  <small>Liên kết {date(b.linkedAt)}</small>
+                </div>
+                <div className="bank-actions">
+                  {!b.isDefault && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api.makeDefault(b.linkedBankAccountId), `${bankLabel(b.bankName)} là ngân hàng mặc định.`)}>Đặt mặc định</button>}
+                  <button type="button" className="link link-bad" disabled={busy} onClick={() => setLeaving(b)}>Huỷ liên kết</button>
+                </div>
               </li>
             ))}
+            {!adding && (
+              <li>
+                {list.data.length === 0 && <p className="empty">Chưa có ngân hàng nào. Liên kết một tài khoản để nạp tiền vào ví.</p>}
+                <button type="button" className="add" onClick={() => open(true)}><Icon name="plus" />Liên kết ngân hàng</button>
+              </li>
+            )}
           </ul>
         )}
       </div>
-    </div>
+      {leaving && (
+        <ConfirmDialog title={`Huỷ liên kết ${bankLabel(leaving.bankName)}?`} yes="Huỷ liên kết" no="Giữ lại" onClose={() => setLeaving(null)}
+          onYes={() => void act(() => api.unlinkBankAccount(leaving.linkedBankAccountId), `Đã huỷ liên kết ${bankLabel(leaving.bankName)}.`)}>
+          Bạn sẽ không nạp tiền được từ tài khoản {accountLabel(leaving.maskedAccountNumber)} cho tới khi liên kết lại. Số dư ví không đổi.
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
